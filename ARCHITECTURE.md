@@ -1,0 +1,107 @@
+# Krikbuzz Live — System Architecture
+
+## 1. System Architecture Diagram
+
+```mermaid
+flowchart LR
+  Client["React + Vite Client\n(Vercel)"]
+  Proxy["HTTPS / WSS Public URL"]
+  API["Express + ws Modular Monolith\n(Persistent Node.js Host)"]
+  Sim["T20 Match Simulator\n(~2.5s / ball)"]
+  AI["Async AI Workers\n(Groq / Gemini)"]
+  DB[("MongoDB Atlas\n(Source of Truth)")]
+  Redis[("Optional Redis Pub/Sub\n(Multi-instance WS)")]
+
+  Client <-->|"REST + Native WS (/ws)"| Proxy
+  Proxy <--> API
+  Sim -->|"Persist seq first"| DB
+  Sim -->|"Broadcast ball"| API
+  API <-->|"Auth, Replay, Predictions, Chat, Q&A"| DB
+  API -->|"Async Commentary & Moderation"| AI
+  API -.->|"Optional horizontal fan-out"| Redis
+```
+
+## 2. Modular Monolith Structure
+
+`server/src/app.ts` builds the Express app without binding a port or starting the simulator, allowing Supertest integration tests to run deterministically. `server/src/index.ts` handles database connection, HTTP/WS server binding, simulator startup, and graceful shutdown.
+
+Planned backend modules:
+- `config/` — Zod-validated env vars, Mongoose connection
+- `models/` — `User`, `Match`, `Ball`, `Prediction`, `ChatMessage`, `Leaderboard`, `AIJob`, `InningsSummary`
+- `services/` — Auth, Match, Cricket Scoring Engine (pure/deterministic), Prediction, Leaderboard, Chat, Grounded Q&A
+- `simulator/` — Non-overlapping tick loop persisting deliveries before broadcasting
+- `websocket/` — Native `ws` hub, heartbeat, backpressure, ordered replay
+- `ai/` — Provider abstraction (Groq/Gemini), commentary queue, moderation, intent classifier
+
+## 3. Data Model & Mandatory Unique Indexes
+
+| Collection | Key Fields | Mandatory Unique / Critical Indexes |
+| --- | --- | --- |
+| `Users` | `name`, `email`, `passwordHash`, `role` (`fan` \| `admin`), timestamps | Unique: `{ email: 1 }` |
+| `Matches` | `matchId` (`demo`), `teams`, `currentInnings`, `score`, `legalBalls`, `wickets`, `currentCycle`, `lastSeq`, `status` | Unique: `{ matchId: 1 }` |
+| `Balls` | `matchId`, `cycle`, `seq`, `innings`, `over`, `deliveryNumber`, `batter`, `bowler`, `battingRuns`, `extras`, `isLegal`, `wicket`, `scoreSnapshot`, `commentary` | Unique: `{ matchId: 1, seq: 1 }` |
+| `Predictions` | `userId`, `matchId`, `cycle`, `innings`, `over`, `bucket`, `points`, `settled` | Unique: `{ matchId: 1, cycle: 1, innings: 1, over: 1, userId: 1 }` |
+| `ChatMessages` | `matchId`, `userId`, `text`, `moderationStatus`, timestamps | Index: `{ matchId: 1, createdAt: -1 }` |
+| `Leaderboards` | `matchId`, `userId`, `points`, `correctPredictions`, `totalPredictions` | Unique: `{ matchId: 1, userId: 1 }` |
+| `AIJobs` | `matchId`, `seq`, `status`, `retryCount`, `nextRetryAt` | Unique: `{ matchId: 1, seq: 1 }` |
+| `InningsSummaries` | `matchId`, `cycle`, `innings`, `highlights` | Unique: `{ matchId: 1, cycle: 1, innings: 1 }` |
+
+## 4. WebSocket Lifecycle & Ordered Replay Algorithm
+
+To guarantee **zero gaps and zero duplicates** when a fan reconnects via `WS /ws?matchId=demo&since=<seq>`:
+
+1. **Buffer-before-subscribe**: On connection, register the socket in a `replaying` state with a per-connection `liveBuffer: BallEvent[]`.
+2. **Subscribe to live hub** immediately so no balls emitted during the DB query are missed. Any live ball arriving while `replaying === true` is pushed to `liveBuffer` instead of sent directly.
+3. **Query MongoDB**: Fetch `Balls.find({ matchId, seq: { $gt: since } }).sort({ seq: 1 })`.
+4. **Flush replay**: Send each historical ball in ascending `seq` order, tracking `lastSentSeq`.
+5. **Drain buffer**: Filter `liveBuffer` for `ball.seq > lastSentSeq`, sort ascending, send, and update `lastSentSeq`.
+6. **Switch to live**: Set `replaying = false` and clear `liveBuffer`. Subsequent broadcasts check `ball.seq > client.lastSentSeq` before sending.
+7. **Persist-before-broadcast**: The simulator always commits the `Ball` document to MongoDB before emitting to the WebSocket hub, so any reconnecting client can always recover it.
+
+## 5. Prediction Concurrency & Idempotent Settlement
+
+- **Duplicate prevention**: Compound unique index `{ matchId, cycle, innings, over, userId }` rejects concurrent duplicate submissions at the database layer (mapped to HTTP 409).
+- **Server-side locking**: Prediction submission checks the live `Match` state; once the first ball of `(cycle, innings, over)` has been recorded, the server rejects with HTTP 409/400.
+- **Idempotent settlement**: When an over completes, settlement runs inside a MongoDB update/transaction filtering `{ settled: false }` (or `findOneAndUpdate` with `settled: false -> true`) before incrementing `Leaderboards` points, ensuring re-runs never double-credit points.
+
+## 6. AI Grounding Strategy (Zero Hallucinated Stats)
+
+- **Ask the Match**: Uses a strict two-step pipeline:
+  1. **Intent classification + prompt-injection guard**: Maps the user's question to a fixed enum of supported intents (`TOP_SCORER`, `CURRENT_RUN_RATE`, `MOST_SIXES`, `WICKETS_FALLEN`, `LAST_FIVE_OVERS_RUNS`, `BEST_BOWLER`, `CURRENT_SCORE`, `UNSUPPORTED`).
+  2. **Deterministic MongoDB aggregation**: Executes predefined, parameterized queries against `Matches` and `Balls`. The LLM **never** writes database queries or computes numbers. Verified facts are formatted into the final answer (with a deterministic template fallback if the AI provider fails).
+- **Ball Commentary**: Runs asynchronously via `AIJobs` after the ball is persisted and broadcast. Uses only the ball's structured fields and clearly flags `source: "ai" | "fallback"`.
+
+## 7. Scalability to 100,000 Concurrent Fans
+
+**What breaks first at 100,000 concurrent fans?**
+1. **Single-process Node.js event loop & socket memory**: 100k TLS/WebSocket connections on one Node instance (~50–100 KB/socket = 5–10 GB RAM, plus `JSON.stringify` and per-socket syscall overhead per ball) exhausts memory, file descriptors (`ulimit`), and single-core CPU during broadcast fan-out.
+2. **Thundering herd on reconnect**: If 100k clients drop and reconnect simultaneously, 100k uncached `since=seq` MongoDB queries will saturate Atlas connections and IOPS.
+
+**Mitigation path**:
+- Pre-serialize each ball payload once per broadcast (`const frame = JSON.stringify(msg)`).
+- Scale WebSocket gateways horizontally behind an L7 load balancer using **Redis Pub/Sub** for live fan-out.
+- Cache recent balls (e.g., last 300 deliveries) in Redis/in-memory ring buffer so 99% of reconnect replays avoid hitting MongoDB.
+- Run the simulator as a **single elected leader** (MongoDB lease lock or dedicated worker) so scaling WS nodes never duplicates deliveries.
+
+## 8. Free Deployment Feasibility Investigation (Dec 21, 2026)
+
+### Requirements Check
+The competition requires:
+1. An **always-live** simulator generating a ball every ~2.5s continuously until Jan 31, 2027.
+2. **Native WebSocket (`/ws`)** and **REST (`/api`)** reachable through the public URL.
+3. Free-tier services without paid dependencies.
+
+### Platform Evaluation
+- **Frontend — Vercel (Free Tier)**: Ideal for static Vite React builds. Supports custom `VITE_API_BASE_URL` and `VITE_WS_URL` (or Vercel rewrites for `/api/*`, though direct `wss://` to the backend host is more reliable for long-lived WebSockets because Vercel Serverless Functions have short execution timeouts and do not host persistent `ws` servers).
+- **Backend — Serverless (Vercel/Netlify Functions) -> NOT VIABLE**: Serverless functions sleep/terminate between requests and cannot run a continuous 2.5s simulator loop or hold persistent WebSocket connections.
+- **Backend — Persistent Node.js Free Hosting**:
+  - **Koyeb (Free Web Service)** or **Render (Free Web Service)** or **Oracle Cloud Always Free VM / Fly.io**:
+    - *Caveat on Render Free*: Spins down after 15 minutes of inactivity, which would pause the simulator unless kept warm or run on an always-on instance.
+    - *Koyeb Free / Always-Free VM*: Keeps a container running continuously; supports native WebSockets (`wss://`) over standard port 443 on the public URL.
+    - *Recommendation*: Deploy frontend on **Vercel** and backend on **Koyeb** (or **Render** with external uptime/health ping or **Oracle Cloud Always Free** if available). Both REST (`https://<backend>/api/...`) and WebSocket (`wss://<backend>/ws`) share the same public backend origin, avoiding proxy/CORS issues.
+- **Database — MongoDB Atlas (M0 Free Tier, 512 MB)**:
+  - *Storage math*: At 1 ball every 2.5s = 34,560 balls/day. Across ~41 days (Dec 21 – Jan 31) = ~1.42 million balls. At ~500 bytes/ball document + indexes, that is ~700–900 MB, which **exceeds 512 MB** if every cycle's raw balls are kept forever!
+  - *Mitigation*: Keep `seq` monotonically increasing, store compact ball documents, and archive/prune *old completed match cycles* only if storage approaches 400 MB while keeping the active cycle and recent cycles intact for replay (or document the 512 MB Atlas M0 limit and cycle retention window).
+- **AI Quotas — Groq & Gemini Free Tiers**:
+  - **Groq Free Tier**: ~30 requests/min (14,400 RPD on Llama 3.1 8B). At 1 ball / 2.5s (24 balls/min), single-ball calls would hit rate limits. **Solution**: Batch 3–5 balls per commentary request or use deterministic fallback when rate-limited, keeping Ask the Match and Moderation prioritized.
+  - **Gemini Free Tier (AI Studio)**: ~15 RPM (1,500 RPD on Flash). Best used with batching or as a secondary provider alongside Groq.
