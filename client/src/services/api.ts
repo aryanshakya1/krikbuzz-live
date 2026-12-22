@@ -1,4 +1,4 @@
-import type { AuthResponse, AuthUser, BallData, MatchData } from '../types/api';
+import type { AuthResponse, AuthUser, BallData, MatchData, MatchSnapshot } from '../types/api';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 const TOKEN_STORAGE_KEY = 'krikbuzz_auth_token';
@@ -82,6 +82,35 @@ export async function fetchMatches(): Promise<{ matches: MatchData[] }> {
 
 export async function fetchMatch(matchId = 'demo'): Promise<{ match: MatchData }> {
   return apiRequest<{ match: MatchData }>(`/api/matches/${matchId}`);
+}
+
+export async function fetchMatchSnapshot(matchId = 'demo'): Promise<MatchSnapshot> {
+  return apiRequest<MatchSnapshot>(`/api/matches/${matchId}/snapshot`);
+}
+
+export async function fetchMatchSnapshotWithSignal(
+  matchId = 'demo',
+  signal?: AbortSignal,
+): Promise<MatchSnapshot> {
+  return apiRequest<MatchSnapshot>(`/api/matches/${matchId}/snapshot`, { signal });
+}
+
+export async function fetchOlderMatchBalls(
+  matchId = 'demo',
+  beforeSeq: number,
+  limit = 20,
+  cycle?: number,
+): Promise<{ balls: BallData[]; hasMore: boolean }> {
+  const params = new URLSearchParams({
+    beforeSeq: String(beforeSeq),
+    limit: String(limit),
+  });
+  if (cycle !== undefined) {
+    params.set('cycle', String(cycle));
+  }
+  return apiRequest<{ balls: BallData[]; hasMore: boolean }>(
+    `/api/matches/${matchId}/balls/history?${params.toString()}`,
+  );
 }
 
 export async function fetchMatchBalls(matchId = 'demo', since = 0): Promise<{ balls: BallData[] }> {

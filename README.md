@@ -10,7 +10,7 @@ Krikbuzz Live is a real-time, AI-powered cricket match centre built with the MER
 - [x] Day 1 (M1): JWT auth (`signup`, `login`, `me`), `fan`/`admin` RBAC, rate limiting, `seed:admin` script
 - [x] Day 1 (M2): `Match` & `Ball` models, pure deterministic T20 scoring engine, serialized `demo` simulator (~2.5s/ball), Match & `/simulate` APIs
 - [x] Day 1 Frontend: Live `demo` scoreboard & ball feed (temporary 2.5s TanStack Query polling; WebSockets on Day 2), Login, Signup, Admin controls, `/system-status`
-- [ ] Day 2: Native WebSocket hub (`ws`), ordered replay, full live match centre UI
+- [x] Day 2 (M3 + M7): Native `ws` hub on `/ws`, race-safe ordered replay, heartbeat & backpressure, `/api/matches/:id/snapshot`, Recharts analytics, batting/bowling scorecards, 50-client WS load test (`max 10 ms` local latency, 0 missing/duplicates)
 - [ ] Day 3: Predictions, leaderboard, fan chat, AI moderation
 - [ ] Day 4: Async AI commentary, grounded Ask the Match, innings summaries
 - [ ] Day 5: Full E2E/load tests, security review, production deployment
@@ -54,6 +54,18 @@ npm run dev
 ```
 
 ### 5. Run tests, lint, typecheck, and build
+```bash
+npm test
+npm run lint
+npm run typecheck
+npm run build
+```
+
+### 6. Run 50-client WebSocket load test
+```bash
+npm run test:ws-load --workspace=server
+```
+Measured isolated local result (50 clients, 18 deliveries, 10 client disconnects + reconnects): **900/900** events delivered, **0** missing, **0** duplicates, **0** out-of-order, median **6 ms**, p95 **9 ms**, p99 **10 ms**, max **10 ms**. *(Note: local loopback load testing verifies hub fan-out and replay logic, not public internet latency.)*
 ```bash
 npm test
 npm run lint

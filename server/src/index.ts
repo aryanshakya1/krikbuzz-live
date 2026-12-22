@@ -4,6 +4,7 @@ import { connectDatabase, disconnectDatabase, getDatabaseStatus } from './config
 import { env } from './config/env.js';
 import { matchSimulator } from './simulator/matchSimulator.js';
 import { logger } from './utils/logger.js';
+import { wsHub } from './websocket/wsHub.js';
 
 async function startServer(): Promise<void> {
   try {
@@ -18,6 +19,7 @@ async function startServer(): Promise<void> {
 
   const app = createApp();
   const server = http.createServer(app);
+  wsHub.attach(server);
 
   server.listen(env.PORT, () => {
     logger.info('Krikbuzz Live server listening', {
@@ -38,6 +40,7 @@ async function startServer(): Promise<void> {
   const shutdown = async (signal: string) => {
     logger.info('Shutdown signal received', { signal });
     await matchSimulator.stop();
+    await wsHub.close();
     server.close(async () => {
       await disconnectDatabase();
       process.exit(0);

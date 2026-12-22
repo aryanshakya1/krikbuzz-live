@@ -172,6 +172,40 @@ export function SystemStatusPage() {
             </p>
           </div>
         </div>
+
+        {statusData?.websocket && (
+          <div className="mt-4 rounded-lg border border-[#1F2937] bg-[#172033] p-4">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#94A3B8] mb-3">
+              WebSocket Hub Metrics
+            </h2>
+            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+              <div>
+                <dt className="text-xs text-[#94A3B8]">Active Clients</dt>
+                <dd className="font-semibold tabular-nums text-[#F8FAFC] mt-0.5">
+                  {statusData.websocket.activeConnections}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#94A3B8]">Live Broadcasts</dt>
+                <dd className="font-semibold tabular-nums text-[#10B981] mt-0.5">
+                  {statusData.websocket.broadcastCount}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#94A3B8]">Replayed Events</dt>
+                <dd className="font-semibold tabular-nums text-[#38BDF8] mt-0.5">
+                  {statusData.websocket.replayCount}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#94A3B8]">WS Errors</dt>
+                <dd className="font-semibold tabular-nums text-[#F8FAFC] mt-0.5">
+                  {statusData.websocket.errorCount}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        )}
       </section>
     </div>
   );

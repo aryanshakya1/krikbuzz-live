@@ -9,6 +9,13 @@ export interface StatusResponse {
   service: string;
   database: DatabaseStatus;
   uptimeSeconds: number;
+  websocket?: {
+    activeConnections: number;
+    subscriptionsByMatch: Record<string, number>;
+    broadcastCount: number;
+    replayCount: number;
+    errorCount: number;
+  };
   timestamp: string;
 }
 

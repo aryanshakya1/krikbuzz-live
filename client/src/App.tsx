@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Navbar } from './components/Navbar';
 import { AuthProvider } from './context/AuthContext';
+import { MatchStreamProvider } from './context/MatchStreamContext';
 import { AdminPage } from './pages/AdminPage';
 import { LoginPage } from './pages/LoginPage';
 import { MatchCentrePage } from './pages/MatchCentrePage';
@@ -40,7 +41,9 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AuthProvider>
-          <AppRoutes />
+          <MatchStreamProvider matchId="demo">
+            <AppRoutes />
+          </MatchStreamProvider>
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>

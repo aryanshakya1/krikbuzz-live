@@ -13,10 +13,21 @@ import {
   type GeneratedBallRecord,
   type WicketKind,
 } from '../services/cricketEngine.js';
+import {
+  formatMatchResponse,
+  serializeBall,
+  type CanonicalBall,
+  type FormattedMatch,
+} from '../services/matchSerializer.js';
 import { logger } from '../utils/logger.js';
 
 export const DEFAULT_MATCH_ID = 'demo';
 export const DEFAULT_TICK_INTERVAL_MS = 2500;
+
+export interface CommittedBallEvent extends CanonicalBall {
+  committedAt: number;
+  match: FormattedMatch;
+}
 
 export interface CommittedTickResult {
   match: IMatch;
@@ -77,12 +88,20 @@ export class MatchSimulator {
   }
 
   /**
-   * Internal event hook for Day 2 WebSocket hub integration.
+   * Internal event hook for WebSocket hub integration.
    * Only fires AFTER a ball has been persisted to MongoDB.
    */
-  public onBallCommitted(listener: (ball: GeneratedBallRecord) => void): () => void {
+  public onBallCommitted(listener: (ball: CommittedBallEvent) => void): () => void {
     this.emitter.on('ball', listener);
     return () => this.emitter.off('ball', listener);
+  }
+
+  /**
+   * Fires when match transitions between innings_break -> innings 2 or completed -> next cycle.
+   */
+  public onPhaseChanged(listener: (match: FormattedMatch) => void): () => void {
+    this.emitter.on('phase', listener);
+    return () => this.emitter.off('phase', listener);
   }
 
   public isRunning(): boolean {
@@ -248,6 +267,7 @@ export class MatchSimulator {
       }
 
       if (!forcedDelivery) {
+        this.emitter.emit('phase', formatMatchResponse(updated));
         return { match: updated, ball: null, phaseTransitioned: true };
       }
       state = matchDocToEngineState(updated);
@@ -271,7 +291,12 @@ export class MatchSimulator {
     );
 
     // Publish only after MongoDB persistence succeeds.
-    this.emitter.emit('ball', generatedBall);
+    const committedEvent: CommittedBallEvent = {
+      ...serializeBall(persistedBall),
+      committedAt: Date.now(),
+      match: formatMatchResponse(updatedMatch),
+    };
+    this.emitter.emit('ball', committedEvent);
 
     return {
       match: updatedMatch,

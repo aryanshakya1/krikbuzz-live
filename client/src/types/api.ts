@@ -115,4 +115,53 @@ export interface BallData {
     target: number | null;
   };
   createdAt: string;
+  committedAt?: number;
+  match?: MatchData;
 }
+
+export interface OverAnalytics {
+  over: number;
+  runs: number;
+  cumulativeRuns: number;
+  wickets: number;
+  legalBalls: number;
+  extras: number;
+  boundaries: number;
+}
+
+export interface InningsAnalytics {
+  innings: 1 | 2;
+  overs: OverAnalytics[];
+  totalBoundaries: number;
+  totalFours: number;
+  totalSixes: number;
+  dotBalls: number;
+  legalBalls: number;
+  dotBallPercentage: number;
+  extras: number;
+  wickets: number;
+}
+
+export interface MatchSnapshot {
+  match: MatchData;
+  snapshotSeq: number;
+  recentBalls: BallData[];
+  analytics: {
+    cycle: number;
+    innings: InningsAnalytics[];
+  };
+}
+
+export type WsServerMessage =
+  | ({ type: 'ball' } & BallData)
+  | {
+      type: 'sync';
+      matchId: string;
+      lastSeq: number;
+      replayedCount: number;
+      match?: MatchData;
+    }
+  | {
+      type: 'match_state';
+      match: MatchData;
+    };

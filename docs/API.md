@@ -136,6 +136,38 @@ Returns exact JSON contract:
   ```
 - Errors: `400` invalid `since`, `404` unknown match ID.
 
+### `GET /api/matches/:id/balls/history` (Supplementary — Dec 22)
+Bounded backward pagination for older deliveries (preserves `GET /api/matches/:id/balls?since=seq` untouched):
+- Query parameters: `beforeSeq` (required positive int), `limit` (`1..50`, default `20`), optional `cycle` (positive int), optional `innings` (`1 | 2`).
+- Response (`200 OK`): `{ "balls": [ ...CanonicalBall ascending... ], "hasMore": true | false }`
+
+### `GET /api/matches/:id/snapshot` (Supplementary — Dec 22)
+Returns a consistent bootstrap snapshot for the Match Centre (`snapshotSeq === match.lastSeq`), including current-cycle analytics and the last 30 deliveries:
+```json
+{
+  "match": { "...": "FormattedMatch" },
+  "snapshotSeq": 123,
+  "recentBalls": [ { "...": "CanonicalBall" } ],
+  "analytics": {
+    "cycle": 1,
+    "innings": [
+      {
+        "innings": 1,
+        "overs": [ { "over": 1, "runs": 8, "cumulativeRuns": 8, "wickets": 0, "legalBalls": 6, "extras": 0, "boundaries": 1 } ],
+        "totalBoundaries": 4,
+        "totalFours": 3,
+        "totalSixes": 1,
+        "dotBalls": 10,
+        "legalBalls": 30,
+        "dotBallPercentage": 33.3,
+        "extras": 2,
+        "wickets": 1
+      }
+    ]
+  }
+}
+```
+
 ### `POST /api/matches/:id/simulate` (Admin only)
 - Headers: `Authorization: Bearer <ADMIN_JWT_TOKEN>`
 - Triggers one serialized step on the match simulator (optionally accepts `{ battingRuns, extraType, wicket }`).
@@ -144,8 +176,50 @@ Returns exact JSON contract:
 
 ---
 
-## 4. Upcoming Contracts (Scheduled for Dec 23–25)
-- `WS /ws?matchId=id&since=seq`
+## 4. Native WebSocket Streaming (Implemented — Dec 22)
+
+### `WS /ws?matchId=demo&since=seq`
+- Publicly subscribable for `demo` without JWT.
+- `since` defaults to `0` when omitted; must be a non-negative safe integer.
+- **Handshake & Close Codes**:
+  - Unknown upgrade path -> `HTTP/1.1 404 Not Found`
+  - Disallowed `Origin` -> `HTTP/1.1 403 Forbidden`
+  - Missing `matchId`, invalid `since`, or slow-consumer backpressure (> 1 MB buffered / > 500 live-buffer items) -> WS close `1008`
+  - Unknown `matchId` -> WS close `4004`
+  - Sequence gap detected during live streaming -> WS close `4009` (client reconnects from `lastSeq`)
+  - Server shutdown -> WS close `1001`
+- **Messages**:
+  - Ball delivery (replay & live):
+    ```json
+    {
+      "type": "ball",
+      "seq": 124,
+      "matchId": "demo",
+      "cycle": 1,
+      "innings": 1,
+      "over": 1,
+      "deliveryNumber": 1,
+      "batter": "R. Sharma",
+      "bowler": "M. Lomror",
+      "battingRuns": 4,
+      "extras": 0,
+      "extraType": "none",
+      "isLegal": true,
+      "isFreeHit": false,
+      "wicket": { "isWicket": false, "kind": null, "playerOut": null },
+      "scoreSnapshot": { "runs": 4, "wickets": 0, "legalBalls": 1, "overs": "0.1", "runRate": 24, "requiredRunRate": null, "target": null },
+      "createdAt": "2026-12-22T11:30:00.000Z"
+    }
+    ```
+    Live broadcasts also include `committedAt` (server commit epoch ms) and authoritative `match` state.
+  - Replay-to-live sync confirmation:
+    `{ "type": "sync", "matchId": "demo", "lastSeq": 124, "replayedCount": 2, "match": { ... } }`
+  - Innings / cycle phase transition:
+    `{ "type": "match_state", "match": { ... } }`
+
+---
+
+## 5. Upcoming Contracts (Scheduled for Dec 24–25)
 - `POST /api/matches/:id/predictions`
 - `GET /api/matches/:id/leaderboard`
 - `POST /api/matches/:id/chat`

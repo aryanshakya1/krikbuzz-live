@@ -4,21 +4,24 @@
 
 ```mermaid
 flowchart LR
-  Client["React + Vite Client\n(Vercel)"]
-  Proxy["HTTPS / WSS Public URL"]
-  API["Express + ws Modular Monolith\n(Persistent Node.js Host)"]
-  Sim["T20 Match Simulator\n(~2.5s / ball)"]
-  AI["Async AI Workers\n(Groq / Gemini)"]
-  DB[("MongoDB Atlas\n(Source of Truth)")]
-  Redis[("Optional Redis Pub/Sub\n(Multi-instance WS)")]
+  Client["React Frontend\n(MatchHeroCard, Scorecard, Analytics)"]
+  Snap["REST Snapshot\nGET /api/matches/:id/snapshot"]
+  WS["Native WebSocket\nWS /ws?matchId=demo&since=seq"]
+  Hub["WebSocketHub\n(ws, replay buffer, heartbeat, backpressure)"]
+  Emitter["Committed Event Emitter\n(onBallCommitted / onPhaseChanged)"]
+  Sim["MatchSimulator\n(Serialized ~2.5s loop)"]
+  Engine["Pure Cricket Scoring Engine\n(applyDelivery / advanceMatchPhase)"]
+  DB[("MongoDB Atlas\nTransactional Persistence")]
 
-  Client <-->|"REST + Native WS (/ws)"| Proxy
-  Proxy <--> API
-  Sim -->|"Persist seq first"| DB
-  Sim -->|"Broadcast ball"| API
-  API <-->|"Auth, Replay, Predictions, Chat, Q&A"| DB
-  API -->|"Async Commentary & Moderation"| AI
-  API -.->|"Optional horizontal fan-out"| Redis
+  Client --> Snap
+  Client <--> WS
+  WS <--> Hub
+  Hub <-- Emitter
+  Emitter <-- Sim
+  Sim --> Engine
+  Sim -->|"session.withTransaction()"| DB
+  Hub -->|"Cursor replay (since < seq <= H)"| DB
+  Snap -->|"Current-cycle snapshot"| DB
 ```
 
 ## 2. Modular Monolith Structure
@@ -125,5 +128,30 @@ The competition requires:
 - **Serialization**: `MatchSimulator` uses recursive `setTimeout` (never overlapping `setInterval`) plus a per-`matchId` promise queue (`inFlightByMatch`) so timer ticks and `POST /api/matches/:id/simulate` never race.
 - **Persistence-before-publication**: `executeStep()` uses a Mongoose transaction (`session.withTransaction`) to persist `Ball` and update `Match` atomically on MongoDB Atlas replica sets (verified via `MongoMemoryReplSet` integration tests covering atomic commit and rollback), with a standalone fallback triggered *only* on MongoDB unsupported-transaction errors (code `20` / `IllegalOperation`). Only after persistence succeeds does `emitter.emit('ball', ...)` fire. On startup, `ensureMatchInitialized()` runs before `server.listen()` and replays any unapplied `Ball` records (`seq > Match.lastSeq`) through `applyDelivery()`, while `getBallsSince()` filters `seq <= match.lastSeq` so unapplied deliveries are never exposed as committed.
 - **Single-Simulator Enforcement on Horizontal Scale**: When scaling to 2+ backend instances (Day 2/Good-to-have), only the instance holding a MongoDB TTL lease document (`SimulatorLocks` with `leaseExpiresAt`) or a dedicated worker process runs `MatchSimulator.start()`, while all instances serve REST and subscribe to Redis Pub/Sub.
-- **BSON Storage Estimate**: Each `Ball` document is ~420–480 bytes BSON + ~90 bytes across the two indexes (`{ matchId, seq }` and `{ matchId, cycle, innings, over }`), totaling ~550 bytes/ball (~19 MB/day at 34,560 balls/day).
+- **BSON Storage & Bandwidth Audit (Measured Dec 22, 2026)**:
+  - **Measured `Ball` BSON document size**: `399 bytes` (up to ~430 bytes with longer names) + ~100 bytes index overhead across `_id`, `{ matchId: 1, seq: 1 }`, and `{ matchId: 1, cycle: 1, innings: 1, over: 1 }` = ~500 bytes/ball logical size.
+  - **Growth through Jan 31, 2027 (41 days at 1 ball / 2.5s = 34,560 balls/day = ~1.42M balls)**: ~709 MB logical BSON + indexes (~240–350 MB on disk with WiredTiger snappy compression, approaching Atlas M0's 512 MB limit).
+  - **Measured WebSocket payload sizes**: `425 bytes` per replayed ball; `2,068 bytes` (`~2.0 KB`) on ball 1 up to `~3.2–3.8 KB` mid-2nd-innings for live ball events (which include `match` state).
+  - **Egress bandwidth at 0.4 balls/sec (3.2 KB/ball)**:
+    - 50 fans: `~64 KB/s` (`0.51 Mbps`)
+    - 1,000 fans: `~1.28 MB/s` (`10.2 Mbps`)
+    - 100,000 fans: `~128 MB/s` (`1.02 Gbps`) — motivates delta-only live payloads at 100k scale.
+
+## 10. Day 2 Implementation Details (Native WebSockets, Replay & Deployment Findings)
+
+### Native WebSocket Hub & Backpressure
+- `server/src/websocket/wsHub.ts` attaches `WebSocketServer({ noServer: true, maxPayload: 16KB })` to the HTTP server on `/ws`.
+- Each committed ball is serialized **once** into JSON (`{ type: 'ball', ...CanonicalBall, committedAt, match }`) and fanned out to `subscribersByMatch.get(matchId)`.
+- Heartbeat pings every `30s` terminate unresponsive connections; `bufferedAmount > 1 MB` or `liveBuffer.length >= 500` closes slow consumers cleanly with code `1008`.
+- `GET /api/matches/:id/snapshot` returns `{ match, snapshotSeq, recentBalls, analytics }` scoped to the active `cycle` so new visitors never download lifetime history.
+
+### Frontend Reconnection & Authoritative State
+- `useMatchStream` bootstraps from `/api/matches/:id/snapshot`, connects to `/ws?matchId=demo&since=<snapshotSeq>`, and applies incoming `ball`, `sync`, and `match_state` events through the pure `matchEventReducer`.
+- Unexpected closes schedule exponential backoff with jitter (`600ms` base, `15s` cap), preserving the last known scoreboard while displaying `Reconnecting` or `Offline` status.
+- Sequence gaps (`seq > lastSeq + 1`) trigger socket close `4009` and immediate replay recovery from `lastSeq`.
+
+### Single-Origin vs Split Deployment Findings
+- **Vercel Frontend + Persistent Node Backend (Split-Origin)**: Works with `VITE_API_BASE_URL` and `VITE_WS_URL` pointing to the backend host, **but** the Vercel URL itself (`https://app.vercel.app`) will NOT natively serve `/ws` unless proxied, and Vercel Serverless Functions cannot host persistent `ws` connections.
+- **Recommended Competition Architecture**: Serve the built React `client/dist` static bundle directly from the persistent Express+`ws` Node.js server (single-origin HTTPS/WSS) OR put a WebSocket-capable reverse proxy in front of both so the submitted public URL directly satisfies both `/api/*` and `/ws`.
+- **Free-Tier Hosting Caveat**: Render Free spins down after 15 minutes of inactivity (pausing the simulator); Koyeb Free or an always-free VM (e.g., Oracle Cloud Always Free) is required for uninterrupted 24/7 simulation through January 31, 2027.
 

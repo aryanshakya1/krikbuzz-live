@@ -3,8 +3,10 @@ import { z } from 'zod';
 import { HttpError } from '../middleware/errorHandler.js';
 import type { DeliveryInput } from '../services/cricketEngine.js';
 import {
+  getBallHistoryPage,
   getBallsSince,
   getMatchById,
+  getMatchSnapshot,
   listMatches,
   simulateNextBall,
 } from '../services/match.service.js';
@@ -69,6 +71,57 @@ export async function getMatchController(
   try {
     const match = await getMatchById(String(req.params.id));
     res.status(200).json({ match });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getMatchSnapshotController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const snapshot = await getMatchSnapshot(String(req.params.id));
+    res.status(200).json(snapshot);
+  } catch (error) {
+    next(error);
+  }
+}
+
+const historyQuerySchema = z.object({
+  beforeSeq: z.coerce.number().int().positive(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  cycle: z.coerce.number().int().positive().optional(),
+  innings: z
+    .coerce
+    .number()
+    .int()
+    .refine((v) => v === 1 || v === 2, 'innings must be 1 or 2')
+    .optional(),
+});
+
+export async function getMatchBallHistoryController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const parsed = historyQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      throw new HttpError(
+        400,
+        parsed.error.issues[0]?.message ?? 'Invalid history pagination parameters',
+      );
+    }
+
+    const result = await getBallHistoryPage(String(req.params.id), {
+      beforeSeq: parsed.data.beforeSeq,
+      limit: parsed.data.limit,
+      cycle: parsed.data.cycle,
+      innings: parsed.data.innings as 1 | 2 | undefined,
+    });
+    res.status(200).json(result);
   } catch (error) {
     next(error);
   }
