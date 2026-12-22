@@ -21,11 +21,21 @@ interface WsTestClient {
 function connectWsClient(url: string, options?: { autoPong?: boolean }): WsTestClient {
   const ws = new WebSocket(url, { autoPong: options?.autoPong ?? true });
   const messages: Array<Record<string, unknown>> = [];
+  let closeResult: { code: number; reason: string } | null = null;
+  const closeWaiters: Array<(result: { code: number; reason: string }) => void> = [];
   const waiters: Array<{
     predicate: (msg: Record<string, unknown>) => boolean;
     resolve: (msg: Record<string, unknown>) => void;
     reject: (err: Error) => void;
   }> = [];
+
+  ws.once('close', (code, reason) => {
+    closeResult = { code, reason: reason.toString() };
+    while (closeWaiters.length > 0) {
+      const resolve = closeWaiters.shift();
+      resolve?.(closeResult);
+    }
+  });
 
   ws.on('message', (raw) => {
     const parsed = JSON.parse(String(raw)) as Record<string, unknown>;
@@ -66,15 +76,20 @@ function connectWsClient(url: string, options?: { autoPong?: boolean }): WsTestC
   };
 
   const waitForClose = (timeoutMs = 5000) => {
-    if (ws.readyState === WebSocket.CLOSED) {
-      return Promise.resolve({ code: 1000, reason: '' });
+    if (closeResult !== null) {
+      return Promise.resolve(closeResult);
     }
     return new Promise<{ code: number; reason: string }>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Timed out waiting for WS close')), timeoutMs);
-      ws.once('close', (code, reason) => {
+      const timer = setTimeout(() => {
+        const idx = closeWaiters.indexOf(onClose);
+        if (idx !== -1) closeWaiters.splice(idx, 1);
+        reject(new Error('Timed out waiting for WS close'));
+      }, timeoutMs);
+      const onClose = (result: { code: number; reason: string }) => {
         clearTimeout(timer);
-        resolve({ code, reason: reason.toString() });
-      });
+        resolve(result);
+      };
+      closeWaiters.push(onClose);
     });
   };
 
@@ -271,27 +286,29 @@ describe('Native WebSocket Hub & Replay (M3)', () => {
     expect(receivedSeqs).toEqual([1, 2, 3, 4]);
   });
 
-  it('cleans up disconnected clients, enforces live buffer overflow, heartbeat, and graceful shutdown', async () => {
+  it('enforces live buffer overflow backpressure during replay', async () => {
     let releasePause: (() => void) | null = null;
-    let pauseFirstOnly = true;
+    let notifyEnteredReplay: (() => void) | null = null;
+    const enteredReplay = new Promise<void>((resolve) => {
+      notifyEnteredReplay = resolve;
+    });
+
     await startTestServer({
-      heartbeatIntervalMs: 60,
       maxLiveBufferSize: 2,
       onBeforeReplayQuery: async () => {
-        if (!pauseFirstOnly) {
-          return;
-        }
-        pauseFirstOnly = false;
+        notifyEnteredReplay?.();
         await new Promise<void>((resolve) => {
           releasePause = resolve;
         });
       },
     });
 
-    // Overflow test: pause client in replaying mode and commit 3 balls (> maxLiveBufferSize 2)
     const slowClient = connectWsClient(`${baseUrl}/ws?matchId=demo&since=0`);
     openClients.push(slowClient.ws);
-    await new Promise((r) => setTimeout(r, 40));
+
+    // Wait deterministically until client is registered in 'replaying' mode
+    await enteredReplay;
+
     await sim.stepMatch('demo', { battingRuns: 1, extraType: 'none' });
     await sim.stepMatch('demo', { battingRuns: 1, extraType: 'none' });
     await sim.stepMatch('demo', { battingRuns: 1, extraType: 'none' });
@@ -299,26 +316,36 @@ describe('Native WebSocket Hub & Replay (M3)', () => {
     const overflowClose = await slowClient.waitForClose();
     expect(overflowClose.code).toBe(1008);
     if (releasePause) (releasePause as () => void)();
+  });
 
-    // Heartbeat dead-client cleanup test
-    const silentClient = connectWsClient(`${baseUrl}/ws?matchId=demo&since=3`, { autoPong: false });
+  it('cleans up dead clients on missed heartbeat', async () => {
+    await startTestServer({
+      heartbeatIntervalMs: 60,
+    });
+
+    const silentClient = connectWsClient(`${baseUrl}/ws?matchId=demo&since=0`, { autoPong: false });
     openClients.push(silentClient.ws);
+    await silentClient.waitForMessage((m) => m.type === 'sync');
+
     const deadClose = await silentClient.waitForClose(2000);
     expect(deadClose.code).toBe(1006);
-
-    // Wait a tick for close cleanup
-    await new Promise((r) => setTimeout(r, 30));
     expect(hub!.getMetrics().activeConnections).toBe(0);
+  });
 
-    // Graceful shutdown test with active client
-    const activeClient = connectWsClient(`${baseUrl}/ws?matchId=demo&since=3`);
+  it('sends close code 1001 to active clients on graceful server shutdown', async () => {
+    await startTestServer();
+
+    const activeClient = connectWsClient(`${baseUrl}/ws?matchId=demo&since=0`);
     openClients.push(activeClient.ws);
     await activeClient.waitForMessage((m) => m.type === 'sync');
     expect(hub!.getMetrics().activeConnections).toBe(1);
 
+    const closePromise = activeClient.waitForClose();
     await hub!.close();
-    const shutdownClose = await activeClient.waitForClose();
+    const shutdownClose = await closePromise;
     expect(shutdownClose.code).toBe(1001);
+    expect(shutdownClose.reason).toBe('Server shutting down');
+    expect(hub!.getMetrics().activeConnections).toBe(0);
   });
 
   it('maintains snapshot consistency under concurrent writes, supports bounded history, and replays across innings/cycles', async () => {
