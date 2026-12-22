@@ -105,3 +105,25 @@ The competition requires:
 - **AI Quotas — Groq & Gemini Free Tiers**:
   - **Groq Free Tier**: ~30 requests/min (14,400 RPD on Llama 3.1 8B). At 1 ball / 2.5s (24 balls/min), single-ball calls would hit rate limits. **Solution**: Batch 3–5 balls per commentary request or use deterministic fallback when rate-limited, keeping Ask the Match and Moderation prioritized.
   - **Gemini Free Tier (AI Studio)**: ~15 RPM (1,500 RPD on Flash). Best used with batching or as a secondary provider alongside Groq.
+
+## 9. Day 1 Implementation Details (Auth, Cricket Engine & Persistent Simulator)
+
+### Authentication & Client Token Strategy
+- **Server**: `bcryptjs` (10 rounds) + `jsonwebtoken` (`JWT_EXPIRES_IN=7d`) + `express-rate-limit` on `/api/auth/signup` and `/api/auth/login`. Public signup always assigns `role: "fan"`. Admin accounts are provisioned solely via `npm run seed:admin --workspace=server` using environment variables.
+- **Client**: JWT is stored in `localStorage` (`krikbuzz_auth_token`) and sent via `Authorization: Bearer <token>` to satisfy the non-negotiable Bearer token API contract. On load, `AuthProvider` validates the token against `GET /api/auth/me` and clears it on 401/logout.
+
+### Cricket Scoring Rules & Intentional Simplifications
+- **Format**: T20 (2 innings, 11 players per team, max 120 legal balls or 10 wickets per innings).
+- **Overs & Run Rate**: `overs` formats `Math.floor(legalBalls / 6) + "." + (legalBalls % 6)` (e.g., `86` -> `"14.2"`). Run rate uses `legalBalls / 6` with a `0`-ball guard.
+- **Extras**:
+  - `wide`: `+1` extra, `isLegal: false` (does not increment `legalBalls` or batter `balls`), no wickets supported on wides.
+  - `no_ball`: `+1` extra + `battingRuns`, `isLegal: false`, triggers `freeHit = true` until the next legal delivery. Only `run_out` is valid on no-balls or free hits; bowler dismissals are suppressed on free hits.
+- **Strike Rotation**: Rotates on odd `battingRuns` (`1`, `3`) and on legal over completion (`legalBalls % 6 === 0`), never on penalty extras alone.
+- **Cycle Transitions**: `innings_break` (after Innings 1) and `completed` (after Innings 2) remain visible for one simulator tick before `advanceMatchPhase()` starts Innings 2 or Cycle `N + 1`, preserving `lastSeq` monotonically.
+
+### Serialized Simulator & BSON Storage Estimate
+- **Serialization**: `MatchSimulator` uses recursive `setTimeout` (never overlapping `setInterval`) plus a per-`matchId` promise queue (`inFlightByMatch`) so timer ticks and `POST /api/matches/:id/simulate` never race.
+- **Persistence-before-publication**: `executeStep()` uses a Mongoose transaction (`session.withTransaction`) to persist `Ball` and update `Match` atomically on MongoDB Atlas replica sets (verified via `MongoMemoryReplSet` integration tests covering atomic commit and rollback), with a standalone fallback triggered *only* on MongoDB unsupported-transaction errors (code `20` / `IllegalOperation`). Only after persistence succeeds does `emitter.emit('ball', ...)` fire. On startup, `ensureMatchInitialized()` runs before `server.listen()` and replays any unapplied `Ball` records (`seq > Match.lastSeq`) through `applyDelivery()`, while `getBallsSince()` filters `seq <= match.lastSeq` so unapplied deliveries are never exposed as committed.
+- **Single-Simulator Enforcement on Horizontal Scale**: When scaling to 2+ backend instances (Day 2/Good-to-have), only the instance holding a MongoDB TTL lease document (`SimulatorLocks` with `leaseExpiresAt`) or a dedicated worker process runs `MatchSimulator.start()`, while all instances serve REST and subscribe to Redis Pub/Sub.
+- **BSON Storage Estimate**: Each `Ball` document is ~420–480 bytes BSON + ~90 bytes across the two indexes (`{ matchId, seq }` and `{ matchId, cycle, innings, over }`), totaling ~550 bytes/ball (~19 MB/day at 34,560 balls/day).
+

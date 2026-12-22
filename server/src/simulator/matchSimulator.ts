@@ -1,0 +1,333 @@
+import { EventEmitter } from 'node:events';
+import mongoose from 'mongoose';
+import { Ball, type IBall } from '../models/Ball.js';
+import { Match, type IMatch } from '../models/Match.js';
+import {
+  advanceMatchPhase,
+  applyDelivery,
+  createInitialMatchState,
+  generateRandomDelivery,
+  type BattingRunValue,
+  type DeliveryInput,
+  type EngineMatchState,
+  type GeneratedBallRecord,
+  type WicketKind,
+} from '../services/cricketEngine.js';
+import { logger } from '../utils/logger.js';
+
+export const DEFAULT_MATCH_ID = 'demo';
+export const DEFAULT_TICK_INTERVAL_MS = 2500;
+
+export interface CommittedTickResult {
+  match: IMatch;
+  ball: IBall | null;
+  phaseTransitioned: boolean;
+}
+
+function matchDocToEngineState(doc: IMatch): EngineMatchState {
+  const plain = doc.toObject() as IMatch;
+  return {
+    matchId: plain.matchId,
+    cycle: plain.cycle,
+    format: plain.format,
+    teams: plain.teams,
+    currentInnings: plain.currentInnings,
+    battingTeam: plain.battingTeam,
+    bowlingTeam: plain.bowlingTeam,
+    totalRuns: plain.totalRuns,
+    wickets: plain.wickets,
+    legalBalls: plain.legalBalls,
+    striker: plain.striker,
+    nonStriker: plain.nonStriker,
+    currentBowler: plain.currentBowler,
+    freeHit: plain.freeHit,
+    target: plain.target,
+    status: plain.status,
+    result: plain.result,
+    lastSeq: plain.lastSeq,
+    inningsStats: plain.inningsStats,
+    recentBalls: plain.recentBalls,
+  };
+}
+
+function isUnsupportedTransactionError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+  const err = error as { code?: number; codeName?: string; message?: string };
+  return (
+    err.code === 20 ||
+    err.codeName === 'IllegalOperation' ||
+    (typeof err.message === 'string' &&
+      err.message.includes('Transaction numbers are only allowed on a replica set'))
+  );
+}
+
+export class MatchSimulator {
+  private readonly emitter = new EventEmitter();
+  private readonly inFlightByMatch = new Map<string, Promise<CommittedTickResult>>();
+  private timer: NodeJS.Timeout | null = null;
+  private running = false;
+  private rng: () => number;
+  private intervalMs: number;
+
+  constructor(options?: { intervalMs?: number; rng?: () => number }) {
+    this.intervalMs = options?.intervalMs ?? DEFAULT_TICK_INTERVAL_MS;
+    this.rng = options?.rng ?? Math.random;
+  }
+
+  /**
+   * Internal event hook for Day 2 WebSocket hub integration.
+   * Only fires AFTER a ball has been persisted to MongoDB.
+   */
+  public onBallCommitted(listener: (ball: GeneratedBallRecord) => void): () => void {
+    this.emitter.on('ball', listener);
+    return () => this.emitter.off('ball', listener);
+  }
+
+  public isRunning(): boolean {
+    return this.running;
+  }
+
+  /**
+   * Ensures the demo match exists in MongoDB and replays any unapplied Ball records
+   * if Ball.seq is ahead of Match.lastSeq (e.g., crash recovery on standalone MongoDB).
+   */
+  public async ensureMatchInitialized(matchId = DEFAULT_MATCH_ID): Promise<IMatch> {
+    let match = await Match.findOne({ matchId });
+    const latestBall = await Ball.findOne({ matchId }).sort({ seq: -1 }).lean();
+    const highestBallSeq = latestBall?.seq ?? 0;
+
+    if (!match) {
+      const initial = createInitialMatchState(matchId, 1, 0);
+      match = await Match.create(initial);
+      if (highestBallSeq === 0) {
+        logger.info('Initialized demo match in MongoDB', { matchId, lastSeq: match.lastSeq });
+        return match;
+      }
+    }
+
+    if (highestBallSeq > match.lastSeq) {
+      const unappliedBalls = await Ball.find({
+        matchId,
+        seq: { $gt: match.lastSeq },
+      })
+        .sort({ seq: 1 })
+        .lean();
+
+      let recoveredState = matchDocToEngineState(match);
+      for (const ball of unappliedBalls) {
+        if (recoveredState.status !== 'live') {
+          recoveredState = advanceMatchPhase(recoveredState);
+        }
+        const delivery: DeliveryInput = {
+          battingRuns: ball.battingRuns as BattingRunValue,
+          extraType: ball.extraType,
+          wicket: ball.wicket?.isWicket && ball.wicket.kind
+            ? { kind: ball.wicket.kind as WicketKind }
+            : null,
+        };
+        const result = applyDelivery(
+          recoveredState,
+          delivery,
+          Math.max(0, ball.deliveryNumber - 1),
+        );
+        recoveredState = {
+          ...result.nextState,
+          lastSeq: ball.seq,
+        };
+      }
+
+      const updated = await Match.findOneAndUpdate(
+        { matchId },
+        { $set: recoveredState },
+        { new: true },
+      );
+      if (updated) {
+        match = updated;
+      }
+      logger.warn('Recovered match state from unapplied Balls collection', {
+        matchId,
+        recoveredSeq: match.lastSeq,
+        replayedCount: unappliedBalls.length,
+      });
+    }
+
+    return match;
+  }
+
+  /**
+   * Serializes ticks per matchId so neither timer ticks nor admin /simulate calls can overlap.
+   */
+  public async stepMatch(
+    matchId = DEFAULT_MATCH_ID,
+    forcedDelivery?: DeliveryInput,
+  ): Promise<CommittedTickResult> {
+    const existing = this.inFlightByMatch.get(matchId);
+    const nextRun = (existing ?? Promise.resolve(null)).then(() =>
+      this.executeStep(matchId, forcedDelivery),
+    );
+
+    const tracked = nextRun.finally(() => {
+      if (this.inFlightByMatch.get(matchId) === tracked) {
+        this.inFlightByMatch.delete(matchId);
+      }
+    });
+
+    this.inFlightByMatch.set(matchId, tracked);
+    return tracked;
+  }
+
+  private async persistBallAndMatch(
+    matchId: string,
+    generatedBall: GeneratedBallRecord,
+    nextState: EngineMatchState,
+  ): Promise<{ persistedBall: IBall; updatedMatch: IMatch }> {
+    const session = await mongoose.startSession();
+    try {
+      let persistedBall: IBall | null = null;
+      let updatedMatch: IMatch | null = null;
+
+      await session.withTransaction(async () => {
+        const created = await Ball.create([generatedBall], { session });
+        persistedBall = created[0] ?? null;
+        updatedMatch = await Match.findOneAndUpdate(
+          { matchId },
+          { $set: nextState },
+          { new: true, session },
+        );
+      });
+
+      if (!persistedBall || !updatedMatch) {
+        throw new Error(`Transactional persistence failed for ball ${generatedBall.seq}`);
+      }
+
+      return { persistedBall, updatedMatch };
+    } catch (error) {
+      if (!isUnsupportedTransactionError(error)) {
+        throw error;
+      }
+
+      // Fallback for standalone MongoDB instances (e.g. local non-replSet or unit test DB):
+      // Persist Ball first so startup recovery can replay if Match update is interrupted.
+      const persistedBall = await Ball.create(generatedBall);
+      const updatedMatch = await Match.findOneAndUpdate(
+        { matchId },
+        { $set: nextState },
+        { new: true },
+      );
+
+      if (!updatedMatch) {
+        throw new Error(
+          `Failed to update match "${matchId}" after persisting ball ${generatedBall.seq}`,
+        );
+      }
+
+      return { persistedBall, updatedMatch };
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  private async executeStep(
+    matchId: string,
+    forcedDelivery?: DeliveryInput,
+  ): Promise<CommittedTickResult> {
+    const matchDoc = await this.ensureMatchInitialized(matchId);
+    let state = matchDocToEngineState(matchDoc);
+
+    if (state.status !== 'live') {
+      const advanced = advanceMatchPhase(state);
+      const updated = await Match.findOneAndUpdate(
+        { matchId },
+        { $set: advanced },
+        { new: true },
+      );
+      if (!updated) {
+        throw new Error(`Match "${matchId}" disappeared during phase transition`);
+      }
+
+      if (!forcedDelivery) {
+        return { match: updated, ball: null, phaseTransitioned: true };
+      }
+      state = matchDocToEngineState(updated);
+    }
+
+    const currentOver = Math.floor(state.legalBalls / 6) + 1;
+    const overBallCount = await Ball.countDocuments({
+      matchId,
+      cycle: state.cycle,
+      innings: state.currentInnings,
+      over: currentOver,
+    });
+
+    const delivery = forcedDelivery ?? generateRandomDelivery(state, this.rng);
+    const { nextState, ball: generatedBall } = applyDelivery(state, delivery, overBallCount);
+
+    const { persistedBall, updatedMatch } = await this.persistBallAndMatch(
+      matchId,
+      generatedBall,
+      nextState,
+    );
+
+    // Publish only after MongoDB persistence succeeds.
+    this.emitter.emit('ball', generatedBall);
+
+    return {
+      match: updatedMatch,
+      ball: persistedBall,
+      phaseTransitioned: false,
+    };
+  }
+
+  public async start(matchId = DEFAULT_MATCH_ID): Promise<void> {
+    if (this.running) {
+      return;
+    }
+
+    await this.ensureMatchInitialized(matchId);
+    this.running = true;
+    logger.info('Match simulator started', { matchId, intervalMs: this.intervalMs });
+    this.scheduleNextTick(matchId);
+  }
+
+  private scheduleNextTick(matchId: string): void {
+    if (!this.running) {
+      return;
+    }
+
+    this.timer = setTimeout(() => {
+      void this.runTickAndReschedule(matchId);
+    }, this.intervalMs);
+  }
+
+  private async runTickAndReschedule(matchId: string): Promise<void> {
+    if (!this.running) {
+      return;
+    }
+
+    try {
+      await this.stepMatch(matchId);
+    } catch (error) {
+      logger.error('Simulator tick failed; preserving state for retry', {
+        matchId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      this.scheduleNextTick(matchId);
+    }
+  }
+
+  public async stop(): Promise<void> {
+    this.running = false;
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+
+    await Promise.allSettled(this.inFlightByMatch.values());
+    logger.info('Match simulator stopped');
+  }
+}
+
+export const matchSimulator = new MatchSimulator();

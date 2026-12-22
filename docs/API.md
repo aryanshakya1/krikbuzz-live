@@ -1,10 +1,10 @@
 # Krikbuzz Live — API Contracts
 
-All mandatory endpoints are non-negotiable and must preserve exact paths, methods, and required fields.
+All mandatory endpoints preserve exact paths, methods, and required fields.
 
-## Health & Status
+## 1. Health & Status
 
-### `GET /api/health` (Implemented — Dec 21)
+### `GET /api/health`
 Returns exact JSON contract:
 ```json
 {
@@ -12,31 +12,141 @@ Returns exact JSON contract:
 }
 ```
 
-### `GET /api/status` (Supplementary — Dec 21)
-Reports honest server and database connectivity state:
+### `GET /api/status` (Supplementary)
 ```json
 {
   "status": "ok",
   "service": "krikbuzz-live-server",
   "database": "connected | disconnected | not_configured",
   "uptimeSeconds": 42,
-  "timestamp": "2026-12-21T17:30:00.000Z"
+  "timestamp": "2026-12-22T05:00:00.000Z"
 }
 ```
 
 ---
 
-## Upcoming Mandatory Contracts (Scheduled for Dec 22–25)
+## 2. Authentication & Roles (Implemented — Dec 22)
 
-- `POST /api/auth/signup` — `{"email","password","name"}` -> `{"token","user"}`
-- `POST /api/auth/login` — `{"email","password"}` -> `{"token","user"}`
-- `GET /api/matches`
-- `GET /api/matches/:id/balls?since=seq` -> `{"balls":[...]}`
-- `WS /ws?matchId=id&since=seq` -> `{"type":"ball","seq":123,...}`
-- `POST /api/matches/:id/predictions` — `{"innings":1,"over":7,"bucket":"6-10"}`
+### `POST /api/auth/signup`
+- Public endpoint; always creates `role: "fan"` (client-supplied `role` is ignored).
+- Rate limited (`30` requests / 15 min in dev/prod).
+- Request:
+  ```json
+  { "email": "fan@example.com", "password": "example-password", "name": "Example Fan" }
+  ```
+- Response (`201 Created`):
+  ```json
+  {
+    "token": "JWT_TOKEN",
+    "user": { "id": "...", "name": "Example Fan", "email": "fan@example.com", "role": "fan" }
+  }
+  ```
+- Errors: `400` validation failure, `409` duplicate email.
+
+### `POST /api/auth/login`
+- Request:
+  ```json
+  { "email": "fan@example.com", "password": "example-password" }
+  ```
+- Response (`200 OK`):
+  ```json
+  {
+    "token": "JWT_TOKEN",
+    "user": { "id": "...", "name": "Example Fan", "email": "fan@example.com", "role": "fan" }
+  }
+  ```
+- Errors: `400` validation failure, `401` invalid credentials.
+
+### `GET /api/auth/me` (Supplementary)
+- Header: `Authorization: Bearer <JWT_TOKEN>`
+- Response (`200 OK`): `{ "user": { "id": "...", "name": "...", "email": "...", "role": "fan | admin" } }`
+- Errors: `401` missing/invalid/expired token.
+
+---
+
+## 3. Matches & Deliveries (Implemented — Dec 22)
+
+**Over-numbering convention**: `over` is **1-based** (`1` to `20`), matching T20 over display and prediction over numbers. `deliveryNumber` is 1-based within that over (including wides/no-balls). `overs` string on scoreboard uses `completedOvers.ballsInOver` (e.g., `86` legal balls = `"14.2"`). On the frontend, ball-by-ball feed entries format deliveries using conventional cricket notation (`(over - 1).legalBallInOver`, e.g., `over: 6`, `legalBalls: 32` renders as `Ov 5.2` to match `(5.2 ov)` on the scoreboard).
+
+### `GET /api/matches`
+- Returns all available matches (`demo`) with current committed scoreboard:
+  ```json
+  {
+    "matches": [
+      {
+        "matchId": "demo",
+        "cycle": 1,
+        "format": "T20",
+        "currentInnings": 1,
+        "totalRuns": 42,
+        "wickets": 1,
+        "legalBalls": 26,
+        "overs": "4.2",
+        "runRate": 9.69,
+        "requiredRunRate": null,
+        "striker": "R. Sharma",
+        "nonStriker": "S. Yadav",
+        "currentBowler": "M. Siraj",
+        "freeHit": false,
+        "target": null,
+        "status": "live",
+        "result": null,
+        "lastSeq": 27
+      }
+    ]
+  }
+  ```
+
+### `GET /api/matches/:id` (Supplementary)
+- Returns `{ "match": { ... } }` or `404` if `:id` does not exist.
+
+### `GET /api/matches/:id/balls?since=seq`
+- `since`: optional non-negative integer (`0` when omitted, returning all committed deliveries from `seq > 0`).
+- Returns every committed delivery after `since` sorted by `seq` ascending across all match cycles (never silently truncated):
+  ```json
+  {
+    "balls": [
+      {
+        "matchId": "demo",
+        "cycle": 1,
+        "seq": 1,
+        "innings": 1,
+        "over": 1,
+        "deliveryNumber": 1,
+        "batter": "R. Sharma",
+        "bowler": "M. Lomror",
+        "battingRuns": 4,
+        "extras": 0,
+        "extraType": "none",
+        "isLegal": true,
+        "isFreeHit": false,
+        "wicket": { "isWicket": false, "kind": null, "playerOut": null },
+        "scoreSnapshot": {
+          "runs": 4,
+          "wickets": 0,
+          "legalBalls": 1,
+          "overs": "0.1",
+          "runRate": 24,
+          "requiredRunRate": null,
+          "target": null
+        }
+      }
+    ]
+  }
+  ```
+- Errors: `400` invalid `since`, `404` unknown match ID.
+
+### `POST /api/matches/:id/simulate` (Admin only)
+- Headers: `Authorization: Bearer <ADMIN_JWT_TOKEN>`
+- Triggers one serialized step on the match simulator (optionally accepts `{ battingRuns, extraType, wicket }`).
+- Response (`200 OK`): `{ "match": { ... }, "ball": { ... } | null, "phaseTransitioned": false }`
+- Errors: `401` unauthenticated, `403` non-admin (`fan`), `404` unknown match ID.
+
+---
+
+## 4. Upcoming Contracts (Scheduled for Dec 23–25)
+- `WS /ws?matchId=id&since=seq`
+- `POST /api/matches/:id/predictions`
 - `GET /api/matches/:id/leaderboard`
-- `POST /api/matches/:id/chat` — `{"text":"..."}`
-- `POST /api/matches/:id/ask` — `{"question":"..."}` -> `{"answer":"..."}`
-- `POST /api/matches/:id/simulate` (Admin only)
-
-Detailed request/response schemas and over-numbering conventions will be documented as each milestone is implemented.
+- `POST /api/matches/:id/chat`
+- `POST /api/matches/:id/ask`

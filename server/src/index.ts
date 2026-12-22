@@ -1,7 +1,8 @@
 import http from 'node:http';
 import { createApp } from './app.js';
-import { connectDatabase, disconnectDatabase } from './config/database.js';
+import { connectDatabase, disconnectDatabase, getDatabaseStatus } from './config/database.js';
 import { env } from './config/env.js';
+import { matchSimulator } from './simulator/matchSimulator.js';
 import { logger } from './utils/logger.js';
 
 async function startServer(): Promise<void> {
@@ -9,6 +10,10 @@ async function startServer(): Promise<void> {
     await connectDatabase();
   } catch {
     logger.warn('Continuing server startup without active MongoDB connection');
+  }
+
+  if (getDatabaseStatus() === 'connected') {
+    await matchSimulator.ensureMatchInitialized();
   }
 
   const app = createApp();
@@ -21,8 +26,18 @@ async function startServer(): Promise<void> {
     });
   });
 
+  if (env.SIMULATOR_ENABLED && getDatabaseStatus() === 'connected') {
+    await matchSimulator.start();
+  } else {
+    logger.info('Match simulator not auto-started', {
+      simulatorEnabled: env.SIMULATOR_ENABLED,
+      database: getDatabaseStatus(),
+    });
+  }
+
   const shutdown = async (signal: string) => {
     logger.info('Shutdown signal received', { signal });
+    await matchSimulator.stop();
     server.close(async () => {
       await disconnectDatabase();
       process.exit(0);

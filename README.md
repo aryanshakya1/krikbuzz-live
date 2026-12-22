@@ -4,16 +4,13 @@
 
 Krikbuzz Live is a real-time, AI-powered cricket match centre built with the MERN stack and TypeScript for Round 2 of the India AI Open.
 
-## Current Status (Day 0 — December 21, 2026)
+## Current Status (Day 1 — December 22, 2026)
 
-- [x] Monorepo initialized (`client/` and `server/` npm workspaces)
-- [x] Express + TypeScript backend with `GET /api/health` (`{"status":"ok"}`) and `GET /api/status`
-- [x] Graceful MongoDB connection helper (honest status reporting when `MONGODB_URI` is unset)
-- [x] React + Vite + Tailwind CSS v4 frontend displaying live backend connectivity status
-- [x] Vitest + Supertest + React Testing Library + ESLint + Prettier + GitHub Actions CI
-- [x] Architecture & free deployment feasibility documented in [ARCHITECTURE.md](./ARCHITECTURE.md)
-- [ ] Day 1: Auth, DB models, cricket engine, persistent simulator
-- [ ] Day 2: Native WebSocket hub (`ws`), ordered replay, live match centre UI
+- [x] Day 0: Monorepo initialized, `/api/health`, `/api/status`, MongoDB Atlas, CI, docs
+- [x] Day 1 (M1): JWT auth (`signup`, `login`, `me`), `fan`/`admin` RBAC, rate limiting, `seed:admin` script
+- [x] Day 1 (M2): `Match` & `Ball` models, pure deterministic T20 scoring engine, serialized `demo` simulator (~2.5s/ball), Match & `/simulate` APIs
+- [x] Day 1 Frontend: Live `demo` scoreboard & ball feed (temporary 2.5s TanStack Query polling; WebSockets on Day 2), Login, Signup, Admin controls, `/system-status`
+- [ ] Day 2: Native WebSocket hub (`ws`), ordered replay, full live match centre UI
 - [ ] Day 3: Predictions, leaderboard, fan chat, AI moderation
 - [ ] Day 4: Async AI commentary, grounded Ask the Match, innings summaries
 - [ ] Day 5: Full E2E/load tests, security review, production deployment
@@ -44,13 +41,19 @@ cp client/.env.example client/.env
 ```
 Edit `server/.env` and set `MONGODB_URI` if you have a MongoDB instance ready.
 
-### 3. Run development servers
+### 3. Seed an admin account (optional, for `/admin` and `POST /api/matches/demo/simulate`)
+Set `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `ADMIN_NAME` in `server/.env`, then run:
+```bash
+npm run seed:admin --workspace=server
+```
+
+### 4. Run development servers
 Starts both backend (`http://localhost:4000`) and frontend (`http://localhost:5173` with `/api` proxy):
 ```bash
 npm run dev
 ```
 
-### 4. Run tests, lint, typecheck, and build
+### 5. Run tests, lint, typecheck, and build
 ```bash
 npm test
 npm run lint

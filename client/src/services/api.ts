@@ -1,0 +1,100 @@
+import type { AuthResponse, AuthUser, BallData, MatchData } from '../types/api';
+
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
+const TOKEN_STORAGE_KEY = 'krikbuzz_auth_token';
+
+export function getStoredToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredToken(token: string | null): void {
+  try {
+    if (token) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors in restricted browser contexts.
+  }
+}
+
+async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getStoredToken();
+  const headers = new Headers(init.headers);
+  if (!headers.has('Content-Type') && init.body) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    headers,
+  });
+
+  if (!response.ok) {
+    let message = `Request failed with HTTP ${response.status}`;
+    try {
+      const errBody = (await response.json()) as { error?: string };
+      if (errBody.error) {
+        message = errBody.error;
+      }
+    } catch {
+      // Ignore non-JSON error bodies.
+    }
+    throw new Error(message);
+  }
+
+  return (await response.json()) as T;
+}
+
+export async function signup(input: {
+  name: string;
+  email: string;
+  password: string;
+}): Promise<AuthResponse> {
+  return apiRequest<AuthResponse>('/api/auth/signup', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function login(input: { email: string; password: string }): Promise<AuthResponse> {
+  return apiRequest<AuthResponse>('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function fetchCurrentUser(): Promise<{ user: AuthUser }> {
+  return apiRequest<{ user: AuthUser }>('/api/auth/me');
+}
+
+export async function fetchMatches(): Promise<{ matches: MatchData[] }> {
+  return apiRequest<{ matches: MatchData[] }>('/api/matches');
+}
+
+export async function fetchMatch(matchId = 'demo'): Promise<{ match: MatchData }> {
+  return apiRequest<{ match: MatchData }>(`/api/matches/${matchId}`);
+}
+
+export async function fetchMatchBalls(matchId = 'demo', since = 0): Promise<{ balls: BallData[] }> {
+  return apiRequest<{ balls: BallData[] }>(`/api/matches/${matchId}/balls?since=${since}`);
+}
+
+export async function simulateBall(matchId = 'demo'): Promise<{
+  match: MatchData;
+  ball: BallData | null;
+  phaseTransitioned: boolean;
+}> {
+  return apiRequest(`/api/matches/${matchId}/simulate`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
