@@ -21,6 +21,14 @@ import {
   type CanonicalBall,
   type FormattedMatch,
 } from '../services/matchSerializer.js';
+import {
+  getLeaderboard,
+  isOverSettlementNeeded,
+  reconcilePendingPredictions,
+  settleOverPredictions,
+  voidUnplayedOvers,
+  type LeaderboardEntry,
+} from '../services/prediction.service.js';
 import { logger } from '../utils/logger.js';
 
 export const DEFAULT_MATCH_ID = 'demo';
@@ -29,6 +37,11 @@ export const DEFAULT_TICK_INTERVAL_MS = env.SIMULATOR_INTERVAL_MS;
 export interface CommittedBallEvent extends CanonicalBall {
   committedAt: number;
   match: FormattedMatch;
+}
+
+export interface LeaderboardUpdateEvent {
+  matchId: string;
+  leaderboard: LeaderboardEntry[];
 }
 
 export interface CommittedTickResult {
@@ -78,7 +91,7 @@ function isUnsupportedTransactionError(error: unknown): boolean {
 
 export class MatchSimulator {
   private readonly emitter = new EventEmitter();
-  private readonly inFlightByMatch = new Map<string, Promise<CommittedTickResult>>();
+  private readonly inFlightByMatch = new Map<string, Promise<unknown>>();
   private timer: NodeJS.Timeout | null = null;
   private running = false;
   private rng: () => number;
@@ -104,6 +117,14 @@ export class MatchSimulator {
   public onPhaseChanged(listener: (match: FormattedMatch) => void): () => void {
     this.emitter.on('phase', listener);
     return () => this.emitter.off('phase', listener);
+  }
+
+  /**
+   * Fires only AFTER prediction settlement commits to MongoDB.
+   */
+  public onLeaderboardUpdated(listener: (event: LeaderboardUpdateEvent) => void): () => void {
+    this.emitter.on('leaderboard', listener);
+    return () => this.emitter.off('leaderboard', listener);
   }
 
   public isRunning(): boolean {
@@ -175,20 +196,18 @@ export class MatchSimulator {
       });
     }
 
+    await reconcilePendingPredictions(matchId);
+
     return match;
   }
 
   /**
-   * Serializes ticks per matchId so neither timer ticks nor admin /simulate calls can overlap.
+   * Serializes an arbitrary operation (such as prediction submission) with simulator ticks
+   * for the same matchId so locking checks and delivery commits never race.
    */
-  public async stepMatch(
-    matchId = DEFAULT_MATCH_ID,
-    forcedDelivery?: DeliveryInput,
-  ): Promise<CommittedTickResult> {
+  public async runWithMatchLock<T>(matchId: string, fn: () => Promise<T>): Promise<T> {
     const existing = this.inFlightByMatch.get(matchId);
-    const nextRun = (existing ?? Promise.resolve(null)).then(() =>
-      this.executeStep(matchId, forcedDelivery),
-    );
+    const nextRun = (existing ?? Promise.resolve(null)).then(() => fn());
 
     const tracked = nextRun.finally(() => {
       if (this.inFlightByMatch.get(matchId) === tracked) {
@@ -200,16 +219,30 @@ export class MatchSimulator {
     return tracked;
   }
 
+  /**
+   * Serializes ticks per matchId so neither timer ticks nor admin /simulate calls can overlap.
+   */
+  public async stepMatch(
+    matchId = DEFAULT_MATCH_ID,
+    forcedDelivery?: DeliveryInput,
+  ): Promise<CommittedTickResult> {
+    return this.runWithMatchLock(matchId, () => this.executeStep(matchId, forcedDelivery));
+  }
+
   private async persistBallAndMatch(
     matchId: string,
     generatedBall: GeneratedBallRecord,
     nextState: EngineMatchState,
-  ): Promise<{ persistedBall: IBall; updatedMatch: IMatch }> {
+  ): Promise<{ persistedBall: IBall; updatedMatch: IMatch; settledCount: number }> {
     const compactBall = toCompactBallDoc(generatedBall);
+    const shouldSettle = isOverSettlementNeeded(generatedBall, nextState.status);
+    const inningsEnded = nextState.status === 'innings_break' || nextState.status === 'completed';
+
     const session = await mongoose.startSession();
     try {
       let persistedBall: IBall | null = null;
       let updatedMatch: IMatch | null = null;
+      let settledCount = 0;
 
       await session.withTransaction(async () => {
         const created = await Ball.create([compactBall], { session });
@@ -219,13 +252,32 @@ export class MatchSimulator {
           { $set: nextState },
           { new: true, session },
         );
+
+        if (shouldSettle) {
+          settledCount += await settleOverPredictions(
+            matchId,
+            generatedBall.cycle,
+            generatedBall.innings,
+            generatedBall.over,
+            session,
+          );
+        }
+        if (inningsEnded) {
+          await voidUnplayedOvers(
+            matchId,
+            generatedBall.cycle,
+            generatedBall.innings,
+            generatedBall.over,
+            session,
+          );
+        }
       });
 
       if (!persistedBall || !updatedMatch) {
         throw new Error(`Transactional persistence failed for ball ${generatedBall.seq}`);
       }
 
-      return { persistedBall, updatedMatch };
+      return { persistedBall, updatedMatch, settledCount };
     } catch (error) {
       if (!isUnsupportedTransactionError(error)) {
         throw error;
@@ -246,7 +298,25 @@ export class MatchSimulator {
         );
       }
 
-      return { persistedBall, updatedMatch };
+      let settledCount = 0;
+      if (shouldSettle) {
+        settledCount += await settleOverPredictions(
+          matchId,
+          generatedBall.cycle,
+          generatedBall.innings,
+          generatedBall.over,
+        );
+      }
+      if (inningsEnded) {
+        await voidUnplayedOvers(
+          matchId,
+          generatedBall.cycle,
+          generatedBall.innings,
+          generatedBall.over,
+        );
+      }
+
+      return { persistedBall, updatedMatch, settledCount };
     } finally {
       await session.endSession();
     }
@@ -288,7 +358,7 @@ export class MatchSimulator {
     const delivery = forcedDelivery ?? generateRandomDelivery(state, this.rng);
     const { nextState, ball: generatedBall } = applyDelivery(state, delivery, overBallCount);
 
-    const { persistedBall, updatedMatch } = await this.persistBallAndMatch(
+    const { persistedBall, updatedMatch, settledCount } = await this.persistBallAndMatch(
       matchId,
       generatedBall,
       nextState,
@@ -301,6 +371,11 @@ export class MatchSimulator {
       match: formatMatchResponse(updatedMatch),
     };
     this.emitter.emit('ball', committedEvent);
+
+    if (settledCount > 0) {
+      const leaderboard = await getLeaderboard(matchId);
+      this.emitter.emit('leaderboard', { matchId, leaderboard });
+    }
 
     return {
       match: updatedMatch,

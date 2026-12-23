@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   fetchCurrentUser,
   getStoredToken,
@@ -20,6 +21,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [token, setToken] = useState<string | null>(() => getStoredToken());
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(getStoredToken()));
@@ -58,23 +60,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (input: { email: string; password: string }) => {
     const res = await loginApi(input);
+    queryClient.removeQueries({ queryKey: ['my-predictions'] });
     setStoredToken(res.token);
     setToken(res.token);
     setUser(res.user);
-  }, []);
+  }, [queryClient]);
 
   const signup = useCallback(async (input: { name: string; email: string; password: string }) => {
     const res = await signupApi(input);
+    queryClient.removeQueries({ queryKey: ['my-predictions'] });
     setStoredToken(res.token);
     setToken(res.token);
     setUser(res.user);
-  }, []);
+  }, [queryClient]);
 
   const logout = useCallback(() => {
+    queryClient.removeQueries({ queryKey: ['my-predictions'] });
     setStoredToken(null);
     setToken(null);
     setUser(null);
-  }, []);
+  }, [queryClient]);
 
   return (
     <AuthContext.Provider value={{ user, token, isLoading, login, signup, logout }}>

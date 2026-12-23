@@ -168,6 +168,38 @@ Returns a consistent bootstrap snapshot for the Match Centre (`snapshotSeq === m
 }
 ```
 
+### `POST /api/matches/:id/predictions` (Implemented — Dec 23)
+Requires `Authorization: Bearer <JWT_TOKEN>` with `role: "fan"`.
+- Request:
+  ```json
+  { "innings": 1, "over": 5, "bucket": "6-10" }
+  ```
+- Accepted `bucket` values: `"0-5"`, `"6-10"`, `"11+"`.
+- Response (`201 Created`): `{ "prediction": { "id", "matchId", "cycle", "innings", "over", "bucket", "status": "pending", "actualRuns": null, "actualBucket": null, "points": 0, "settledAt": null, "createdAt" } }`
+- Errors: `400` invalid input, `401` unauthenticated, `403` non-fan (`admin`), `404` unknown match, `409` duplicate prediction or over locked/ineligible.
+
+### `GET /api/matches/:id/predictions/me` (Supplementary — Dec 23)
+Requires `Authorization: Bearer <JWT_TOKEN>`. Returns up to 50 of the authenticated fan's predictions for the active cycle along with `eligibleOver`, `currentOver`, and `currentOverStarted`.
+
+### `GET /api/matches/:id/leaderboard` (Implemented — Dec 23)
+Public endpoint returning deterministic leaderboard rankings across all settled predictions for `:id`:
+```json
+{
+  "matchId": "demo",
+  "leaderboard": [
+    {
+      "rank": 1,
+      "userId": "...",
+      "name": "Aarav",
+      "totalPoints": 20,
+      "correctPredictions": 2,
+      "adjacentPredictions": 0,
+      "settledPredictions": 2
+    }
+  ]
+}
+```
+
 ### `POST /api/matches/:id/simulate` (Admin only)
 - Headers: `Authorization: Bearer <ADMIN_JWT_TOKEN>`
 - Triggers one serialized step on the match simulator (optionally accepts `{ battingRuns, extraType, wicket }`).
@@ -216,11 +248,11 @@ Returns a consistent bootstrap snapshot for the Match Centre (`snapshotSeq === m
     `{ "type": "sync", "matchId": "demo", "lastSeq": 124, "replayedCount": 2, "match": { ... } }`
   - Innings / cycle phase transition:
     `{ "type": "match_state", "match": { ... } }`
+  - Real-time leaderboard update after committed over settlement:
+    `{ "type": "leaderboard", "matchId": "demo", "leaderboard": [ ...LeaderboardEntry ] }` *(never carries a ball `seq`)*
 
 ---
 
 ## 5. Upcoming Contracts (Scheduled for Dec 24–25)
-- `POST /api/matches/:id/predictions`
-- `GET /api/matches/:id/leaderboard`
 - `POST /api/matches/:id/chat`
 - `POST /api/matches/:id/ask`

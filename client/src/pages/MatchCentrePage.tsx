@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { MatchAnalyticsPanel } from '../components/analytics/MatchAnalyticsPanel';
 import { BallFeedPanel } from '../components/commentary/BallFeedPanel';
+import { LeaderboardPanel } from '../components/leaderboard/LeaderboardPanel';
+import { PredictionPanel } from '../components/predictions/PredictionPanel';
 import { MatchHeroCard } from '../components/scoreboard/MatchHeroCard';
 import { ScorecardPanel } from '../components/scorecard/ScorecardPanel';
 import { useSharedMatchStream } from '../context/MatchStreamContext';
@@ -168,11 +170,13 @@ export function MatchCentrePage() {
           )}
         </div>
 
-        {/* Secondary 35% Column: Sticky Match Summary & Compact Analytics */}
+        {/* Secondary 35% Column: Sticky Predictions, Leaderboard & Match Summary */}
         <aside
           className="lg:col-span-4 lg:sticky lg:top-20 space-y-6 min-w-0"
           aria-label="Match summary"
         >
+          <PredictionPanel match={match} />
+          <LeaderboardPanel matchId={match.matchId} />
           <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-5 space-y-4">
             <h2 className="text-sm font-semibold uppercase tracking-wider text-[#94A3B8]">
               Innings Snapshot

@@ -5,7 +5,12 @@ import { env } from '../config/env.js';
 import { Ball } from '../models/Ball.js';
 import { Match } from '../models/Match.js';
 import { formatMatchResponse, serializeBall, type FormattedMatch } from '../services/matchSerializer.js';
-import { matchSimulator, type CommittedBallEvent, type MatchSimulator } from '../simulator/matchSimulator.js';
+import {
+  matchSimulator,
+  type CommittedBallEvent,
+  type LeaderboardUpdateEvent,
+  type MatchSimulator,
+} from '../simulator/matchSimulator.js';
 import { logger } from '../utils/logger.js';
 
 const DEFAULT_HEARTBEAT_MS = 30_000;
@@ -102,6 +107,7 @@ export class WebSocketHub {
   private heartbeatTimer: NodeJS.Timeout | null = null;
   private unsubscribeBall: (() => void) | null = null;
   private unsubscribePhase: (() => void) | null = null;
+  private unsubscribeLeaderboard: (() => void) | null = null;
   private httpServer: http.Server | null = null;
   private upgradeHandler: ((req: http.IncomingMessage, socket: Duplex, head: Buffer) => void) | null =
     null;
@@ -130,6 +136,9 @@ export class WebSocketHub {
     });
     this.unsubscribePhase = this.simulator.onPhaseChanged((match) => {
       this.handlePhaseChanged(match);
+    });
+    this.unsubscribeLeaderboard = this.simulator.onLeaderboardUpdated((event) => {
+      this.handleLeaderboardUpdated(event);
     });
 
     this.upgradeHandler = (req, socket, head) => {
@@ -472,6 +481,27 @@ export class WebSocketHub {
     }
   }
 
+  private handleLeaderboardUpdated(event: LeaderboardUpdateEvent): void {
+    const subs = this.subscribersByMatch.get(event.matchId);
+    if (!subs || subs.size === 0) {
+      return;
+    }
+
+    const payload = JSON.stringify({
+      type: 'leaderboard',
+      matchId: event.matchId,
+      leaderboard: event.leaderboard,
+    });
+
+    for (const client of subs) {
+      if (client.mode === 'live' && client.ws.readyState === WebSocket.OPEN) {
+        if (client.ws.bufferedAmount <= this.maxBufferedBytes) {
+          client.ws.send(payload);
+        }
+      }
+    }
+  }
+
   private runHeartbeat(): void {
     for (const client of this.clients) {
       if (!client.isAlive) {
@@ -498,6 +528,10 @@ export class WebSocketHub {
     if (this.unsubscribePhase) {
       this.unsubscribePhase();
       this.unsubscribePhase = null;
+    }
+    if (this.unsubscribeLeaderboard) {
+      this.unsubscribeLeaderboard();
+      this.unsubscribeLeaderboard = null;
     }
     if (this.httpServer && this.upgradeHandler) {
       this.httpServer.off('upgrade', this.upgradeHandler);

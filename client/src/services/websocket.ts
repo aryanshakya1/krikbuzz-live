@@ -32,6 +32,9 @@ export function parseWsMessage(raw: string): WsServerMessage | null {
     if (data.type === 'match_state' && data.match) {
       return data as WsServerMessage;
     }
+    if (data.type === 'leaderboard' && Array.isArray(data.leaderboard)) {
+      return data as WsServerMessage;
+    }
     return null;
   } catch {
     return null;

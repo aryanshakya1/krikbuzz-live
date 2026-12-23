@@ -152,6 +152,42 @@ export interface MatchSnapshot {
   };
 }
 
+export type PredictionBucket = '0-5' | '6-10' | '11+';
+export type PredictionStatus = 'pending' | 'settled' | 'void';
+
+export interface PredictionData {
+  id: string;
+  matchId: string;
+  cycle: number;
+  innings: 1 | 2;
+  over: number;
+  bucket: PredictionBucket;
+  status: PredictionStatus;
+  actualRuns: number | null;
+  actualBucket: PredictionBucket | null;
+  points: number;
+  settledAt: string | null;
+  createdAt: string;
+}
+
+export interface MyPredictionsResponse {
+  cycle: number;
+  eligibleOver: number | null;
+  currentOver: number;
+  currentOverStarted: boolean;
+  predictions: PredictionData[];
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  userId: string;
+  name: string;
+  totalPoints: number;
+  correctPredictions: number;
+  adjacentPredictions: number;
+  settledPredictions: number;
+}
+
 export type WsServerMessage =
   | ({ type: 'ball' } & BallData)
   | {
@@ -164,4 +200,9 @@ export type WsServerMessage =
   | {
       type: 'match_state';
       match: MatchData;
+    }
+  | {
+      type: 'leaderboard';
+      matchId: string;
+      leaderboard: LeaderboardEntry[];
     };

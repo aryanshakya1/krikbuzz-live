@@ -1,4 +1,14 @@
-import type { AuthResponse, AuthUser, BallData, MatchData, MatchSnapshot } from '../types/api';
+import type {
+  AuthResponse,
+  AuthUser,
+  BallData,
+  LeaderboardEntry,
+  MatchData,
+  MatchSnapshot,
+  MyPredictionsResponse,
+  PredictionBucket,
+  PredictionData,
+} from '../types/api';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 const TOKEN_STORAGE_KEY = 'krikbuzz_auth_token';
@@ -126,4 +136,26 @@ export async function simulateBall(matchId = 'demo'): Promise<{
     method: 'POST',
     body: JSON.stringify({}),
   });
+}
+
+export async function submitPrediction(
+  matchId: string,
+  input: { innings: 1 | 2; over: number; bucket: PredictionBucket },
+): Promise<{ prediction: PredictionData }> {
+  return apiRequest<{ prediction: PredictionData }>(`/api/matches/${matchId}/predictions`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function fetchMyPredictions(matchId = 'demo'): Promise<MyPredictionsResponse> {
+  return apiRequest<MyPredictionsResponse>(`/api/matches/${matchId}/predictions/me`);
+}
+
+export async function fetchLeaderboard(
+  matchId = 'demo',
+): Promise<{ matchId: string; leaderboard: LeaderboardEntry[] }> {
+  return apiRequest<{ matchId: string; leaderboard: LeaderboardEntry[] }>(
+    `/api/matches/${matchId}/leaderboard`,
+  );
 }

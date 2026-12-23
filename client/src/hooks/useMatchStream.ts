@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { fetchMatchSnapshotWithSignal } from '../services/api';
 import {
   buildWebSocketUrl,
@@ -32,6 +33,7 @@ export interface UseMatchStreamResult {
 }
 
 export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
+  const queryClient = useQueryClient();
   const [streamState, setStreamState] = useState<MatchStreamState>(INITIAL_STREAM_STATE);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>(() =>
     typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'connecting',
@@ -159,12 +161,27 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
             }
             return next;
           });
+
+          // Refresh user's prediction eligibility when an over starts or finishes, or innings ends
+          if (
+            msg.deliveryNumber === 1 ||
+            (msg.isLegal && msg.scoreSnapshot.legalBalls % 6 === 0) ||
+            msg.match?.status !== 'live'
+          ) {
+            void queryClient.invalidateQueries({ queryKey: ['my-predictions', matchId] });
+          }
         } else if (msg.type === 'sync') {
+          const wasReconnect = attemptRef.current > 0;
           attemptRef.current = 0;
           setReconnectAttempt(0);
           setReplayedCount(msg.replayedCount);
           setLastSyncAt(new Date().toLocaleTimeString());
           setConnectionStatus('live');
+
+          if (wasReconnect || msg.replayedCount > 0) {
+            void queryClient.invalidateQueries({ queryKey: ['leaderboard', matchId] });
+            void queryClient.invalidateQueries({ queryKey: ['my-predictions', matchId] });
+          }
 
           if (msg.match) {
             setStreamState((prev) => {
@@ -181,6 +198,14 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
             lastSeqRef.current = next.lastSeq;
             return next;
           });
+          void queryClient.invalidateQueries({ queryKey: ['my-predictions', matchId] });
+        } else if (msg.type === 'leaderboard') {
+          void queryClient.cancelQueries({ queryKey: ['leaderboard', matchId] });
+          queryClient.setQueryData(['leaderboard', matchId], {
+            matchId: msg.matchId,
+            leaderboard: msg.leaderboard,
+          });
+          void queryClient.invalidateQueries({ queryKey: ['my-predictions', matchId] });
         }
       };
 
@@ -198,7 +223,7 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
         scheduleReconnect(gen);
       };
     },
-    [closeActiveSocket, matchId, scheduleReconnect],
+    [closeActiveSocket, matchId, queryClient, scheduleReconnect],
   );
 
   const bootstrapAndConnect = useCallback(

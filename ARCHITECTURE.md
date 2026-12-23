@@ -169,3 +169,24 @@ The competition requires:
 - **Recommended Competition Architecture**: Serve the built React `client/dist` static bundle directly from the persistent Express+`ws` Node.js server (single-origin HTTPS/WSS) OR put a WebSocket-capable reverse proxy in front of both so the submitted public URL directly satisfies both `/api/*` and `/ws`.
 - **Free-Tier Hosting Caveat**: Render Free spins down after 15 minutes of inactivity (pausing the simulator); Koyeb Free or an always-free VM (e.g., Oracle Cloud Always Free) is required for uninterrupted 24/7 simulation through January 31, 2027.
 
+## 11. M4 Predictions & Live Leaderboard Architecture (Dec 23, 2026)
+
+### Locking & Concurrency Guarantee
+- `POST /api/matches/:id/predictions` executes `submitPrediction()` inside `matchSimulator.runWithMatchLock(matchId, ...)` — the exact same per-`matchId` promise queue used by `stepMatch()`.
+- Eligibility checks `Ball.exists({ matchId, cycle, innings, over: currentOver })` rather than `legalBalls % 6 === 0` alone, so a wide or no-ball on the 1st delivery locks `currentOver` immediately.
+- Compound unique index `{ matchId: 1, cycle: 1, innings: 1, over: 1, userId: 1 }` prevents duplicate predictions at the database layer (HTTP `409`) while isolating match cycles.
+
+### Idempotent Settlement & Restart Recovery
+- When an over completes (`ball.isLegal && legalBalls % 6 === 0`) or an innings ends (`innings_break` / `completed`), `persistBallAndMatch()` runs `settleOverPredictions()` inside the MongoDB ACID transaction (with standalone fallback).
+- Actual over runs sum `battingRuns + extras` from authoritative `Ball` records (including wides and no-balls). `0-5`, `6-10`, `11+` award `10` (exact), `3` (adjacent), or `0` points.
+- Predictions for overs that never occur (e.g., innings ends all-out/chase in an earlier over) are marked `status: 'void'` with `0` points.
+- Settlement filters `{ status: 'pending' }` so retries are 100% idempotent, and `ensureMatchInitialized()` calls `reconcilePendingPredictions(matchId)` on startup.
+
+### Leaderboard Scope, Tie-Breaking & Realtime Broadcast
+- `GET /api/matches/:id/leaderboard` aggregates `Prediction` where `{ matchId, status: 'settled' }` across all cycles of the persistent `demo` match (so earned points are never silently wiped on cycle reset), joining `users` with `$project: { _id: 0, name: 1 }` (no email/PII).
+- Deterministic tie-breaking: `totalPoints DESC, correctPredictions DESC, settledPredictions DESC, name ASC, _id ASC`.
+- After settlement commits, `MatchSimulator` emits `onLeaderboardUpdated`, and `WebSocketHub` broadcasts `{ type: 'leaderboard', matchId, leaderboard }` without assigning a ball `seq`.
+- On reconnect (`sync` with `wasReconnect` or `replayedCount > 0`), the client invalidates `leaderboard` and `my-predictions` queries, and cancels any in-flight HTTP `leaderboard` fetch before applying a newer WebSocket `leaderboard` payload.
+- **Measured Storage & Scalability**: Measured `Prediction` BSON sizes are **218 bytes** (`pending`) and **239 bytes** (`settled`), plus an estimated ~180 bytes of index overhead across `_id` and 4 secondary indexes (~419 bytes total logical per settled prediction). At 10 predictions/fan/day over 39 days: 100 active fans ≈ 16.3 MB, 1,000 active fans ≈ 163.4 MB, and 10,000 active fans ≈ 1.63 GB (which would exceed Atlas M0 512 MB). Scaling to 100,000 concurrent fans would require a materialized leaderboard, Redis Pub/Sub fan-out, and horizontal WebSocket servers.
+- **Process-Local Mutex Limitation**: `runWithMatchLock(matchId, ...)` serializes predictions and simulator ticks within a single Node.js process; horizontal multi-instance scaling will require a distributed lock or single-writer match owner.
+

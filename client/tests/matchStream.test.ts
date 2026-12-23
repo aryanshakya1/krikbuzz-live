@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode, createElement, type ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -181,7 +182,11 @@ describe('WebSocket client utilities, reducer, and useMatchStream', () => {
       }),
     );
 
-    const { result, unmount } = renderHook(() => useMatchStream('demo'));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client: queryClient }, children);
+
+    const { result, unmount } = renderHook(() => useMatchStream('demo'), { wrapper });
 
     // Flush snapshot fetch microtasks
     await act(async () => {
@@ -259,8 +264,13 @@ describe('WebSocket client utilities, reducer, and useMatchStream', () => {
       }),
     );
 
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: { children: ReactNode }) =>
-      createElement(StrictMode, null, children);
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(StrictMode, null, children),
+      );
 
     const { unmount } = renderHook(() => useMatchStream('demo'), { wrapper });
 

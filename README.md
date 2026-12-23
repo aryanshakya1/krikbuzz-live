@@ -11,8 +11,9 @@ Krikbuzz Live is a real-time, AI-powered cricket match centre built with the MER
 - [x] Day 1 (M2): `Match` & `Ball` models, pure deterministic T20 scoring engine, serialized `demo` simulator (~2.5s/ball), Match & `/simulate` APIs
 - [x] Day 1 Frontend: Live `demo` scoreboard & ball feed (temporary 2.5s TanStack Query polling; WebSockets on Day 2), Login, Signup, Admin controls, `/system-status`
 - [x] Day 2 (M3 + M7): Native `ws` hub on `/ws`, race-safe ordered replay, heartbeat & backpressure, `/api/matches/:id/snapshot`, Recharts analytics, batting/bowling scorecards, 50-client WS load test (`max 10 ms` local latency, 0 missing/duplicates)
-- [ ] Day 3: Predictions, leaderboard, fan chat, AI moderation
-- [ ] Day 4: Async AI commentary, grounded Ask the Match, innings summaries
+- [x] Day 3 (M4): Over Predictions (`0-5`, `6-10`, `11+`), server-side locking on first delivery (including wides/no-balls), idempotent settlement (`10/3/0` pts), persistent live leaderboard, and real-time `type: "leaderboard"` WS updates
+- [ ] Day 3–4 (M5): Fan chat, rate limiting, AI moderation
+- [ ] Day 4 (M6): Async AI commentary, grounded Ask the Match, innings summaries
 - [ ] Day 5: Full E2E/load tests, security review, production deployment
 
 ## Tech Stack
