@@ -116,7 +116,7 @@ export function MatchCentrePage() {
       )}
 
       {/* Full-width Premium Match Scoreboard */}
-      <MatchHeroCard match={match} />
+      <MatchHeroCard match={match} balls={balls} />
 
       {/* Accessible Tabs */}
       <div
