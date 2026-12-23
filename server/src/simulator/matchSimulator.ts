@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import mongoose from 'mongoose';
+import { env } from '../config/env.js';
 import { Ball, type IBall } from '../models/Ball.js';
 import { Match, type IMatch } from '../models/Match.js';
 import {
@@ -16,13 +17,14 @@ import {
 import {
   formatMatchResponse,
   serializeBall,
+  toCompactBallDoc,
   type CanonicalBall,
   type FormattedMatch,
 } from '../services/matchSerializer.js';
 import { logger } from '../utils/logger.js';
 
 export const DEFAULT_MATCH_ID = 'demo';
-export const DEFAULT_TICK_INTERVAL_MS = 2500;
+export const DEFAULT_TICK_INTERVAL_MS = env.SIMULATOR_INTERVAL_MS;
 
 export interface CommittedBallEvent extends CanonicalBall {
   committedAt: number;
@@ -135,7 +137,8 @@ export class MatchSimulator {
         .lean();
 
       let recoveredState = matchDocToEngineState(match);
-      for (const ball of unappliedBalls) {
+      for (const rawBall of unappliedBalls) {
+        const ball = serializeBall(rawBall);
         if (recoveredState.status !== 'live') {
           recoveredState = advanceMatchPhase(recoveredState);
         }
@@ -202,13 +205,14 @@ export class MatchSimulator {
     generatedBall: GeneratedBallRecord,
     nextState: EngineMatchState,
   ): Promise<{ persistedBall: IBall; updatedMatch: IMatch }> {
+    const compactBall = toCompactBallDoc(generatedBall);
     const session = await mongoose.startSession();
     try {
       let persistedBall: IBall | null = null;
       let updatedMatch: IMatch | null = null;
 
       await session.withTransaction(async () => {
-        const created = await Ball.create([generatedBall], { session });
+        const created = await Ball.create([compactBall], { session });
         persistedBall = created[0] ?? null;
         updatedMatch = await Match.findOneAndUpdate(
           { matchId },
@@ -229,7 +233,7 @@ export class MatchSimulator {
 
       // Fallback for standalone MongoDB instances (e.g. local non-replSet or unit test DB):
       // Persist Ball first so startup recovery can replay if Match update is interrupted.
-      const persistedBall = await Ball.create(generatedBall);
+      const persistedBall = await Ball.create(compactBall);
       const updatedMatch = await Match.findOneAndUpdate(
         { matchId },
         { $set: nextState },

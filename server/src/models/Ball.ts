@@ -18,24 +18,50 @@ export interface ScoreSnapshot {
   target: number | null;
 }
 
-export interface IBall extends Document {
+/**
+ * Ball document supporting both:
+ * - Compact v2 storage (short keys, omitted defaults, derived snapshot fields computed on read)
+ * - Legacy v1 storage (full nested wicket/scoreSnapshot fields for backward compatibility)
+ */
+export interface BallFields {
   matchId: string;
   cycle: number;
   seq: number;
   innings: 1 | 2;
   over: number;
-  deliveryNumber: number;
-  batter: string;
-  bowler: string;
-  battingRuns: number;
-  extras: number;
-  extraType: ExtraType;
-  isLegal: boolean;
-  isFreeHit: boolean;
-  wicket: WicketInfo;
-  scoreSnapshot: ScoreSnapshot;
+
+  // Compact v2 fields
+  v?: number;
+  dn?: number;
+  bt?: string;
+  bw?: string;
+  r?: number;
+  ex?: number;
+  et?: number; // 1 = wide, 2 = no_ball (omitted when 'none')
+  fh?: number; // 1 = free hit (omitted when false)
+  wk?: number; // 0 = bowled, 1 = caught, 2 = lbw, 3 = run_out
+  wo?: string; // playerOut (omitted when same as batter)
+  sr?: number;
+  sw?: number;
+  sb?: number;
+  tg?: number;
+
+  // Legacy v1 fields (kept optional for backward-compatible reads)
+  deliveryNumber?: number;
+  batter?: string;
+  bowler?: string;
+  battingRuns?: number;
+  extras?: number;
+  extraType?: ExtraType;
+  isLegal?: boolean;
+  isFreeHit?: boolean;
+  wicket?: WicketInfo;
+  scoreSnapshot?: ScoreSnapshot;
+
   createdAt: Date;
 }
+
+export interface IBall extends Document, BallFields {}
 
 const wicketSchema = new Schema<WicketInfo>(
   {
@@ -66,18 +92,37 @@ const ballSchema = new Schema<IBall>(
     seq: { type: Number, required: true },
     innings: { type: Number, enum: [1, 2], required: true },
     over: { type: Number, required: true },
-    deliveryNumber: { type: Number, required: true },
-    batter: { type: String, required: true },
-    bowler: { type: String, required: true },
-    battingRuns: { type: Number, required: true },
-    extras: { type: Number, required: true },
-    extraType: { type: String, enum: ['none', 'wide', 'no_ball'], required: true },
-    isLegal: { type: Boolean, required: true },
-    isFreeHit: { type: Boolean, required: true, default: false },
-    wicket: { type: wicketSchema, required: true },
-    scoreSnapshot: { type: scoreSnapshotSchema, required: true },
+
+    // Compact v2 fields
+    v: { type: Number },
+    dn: { type: Number },
+    bt: { type: String },
+    bw: { type: String },
+    r: { type: Number },
+    ex: { type: Number },
+    et: { type: Number },
+    fh: { type: Number },
+    wk: { type: Number },
+    wo: { type: String },
+    sr: { type: Number },
+    sw: { type: Number },
+    sb: { type: Number },
+    tg: { type: Number },
+
+    // Legacy v1 fields (optional for backward compatibility)
+    deliveryNumber: { type: Number },
+    batter: { type: String },
+    bowler: { type: String },
+    battingRuns: { type: Number },
+    extras: { type: Number },
+    extraType: { type: String, enum: ['none', 'wide', 'no_ball'] },
+    isLegal: { type: Boolean },
+    isFreeHit: { type: Boolean },
+    wicket: { type: wicketSchema },
+    scoreSnapshot: { type: scoreSnapshotSchema },
   },
   {
+    versionKey: false,
     timestamps: { createdAt: true, updatedAt: false },
   },
 );

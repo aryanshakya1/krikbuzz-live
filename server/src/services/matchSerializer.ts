@@ -1,4 +1,4 @@
-import type { ExtraType, IBall, ScoreSnapshot, WicketInfo } from '../models/Ball.js';
+import type { BallFields, ExtraType, ScoreSnapshot, WicketInfo } from '../models/Ball.js';
 import type { IMatch } from '../models/Match.js';
 import {
   calculateRequiredRunRate,
@@ -53,6 +53,43 @@ export interface CanonicalBall {
   createdAt: string;
 }
 
+export interface CompactBallDocument {
+  matchId: string;
+  cycle: number;
+  seq: number;
+  innings: 1 | 2;
+  over: number;
+  v: 2;
+  dn: number;
+  bt: string;
+  bw: string;
+  r: number;
+  sr: number;
+  sw: number;
+  sb: number;
+  ex?: number;
+  et?: number;
+  fh?: number;
+  wk?: number;
+  wo?: string;
+  tg?: number;
+  createdAt?: Date;
+}
+
+const WICKET_KIND_TO_CODE: Record<string, number> = {
+  bowled: 0,
+  caught: 1,
+  lbw: 2,
+  run_out: 3,
+};
+
+const CODE_TO_WICKET_KIND: Record<number, string> = {
+  0: 'bowled',
+  1: 'caught',
+  2: 'lbw',
+  3: 'run_out',
+};
+
 export function formatMatchResponse(doc: IMatch): FormattedMatch {
   return {
     matchId: doc.matchId,
@@ -85,60 +122,161 @@ export function formatMatchResponse(doc: IMatch): FormattedMatch {
   };
 }
 
-export function serializeBall(
-  ball: Pick<
-    IBall | GeneratedBallRecord,
-    | 'matchId'
-    | 'cycle'
-    | 'seq'
-    | 'innings'
-    | 'over'
-    | 'deliveryNumber'
-    | 'batter'
-    | 'bowler'
-    | 'battingRuns'
-    | 'extras'
-    | 'extraType'
-    | 'isLegal'
-    | 'isFreeHit'
-    | 'wicket'
-    | 'scoreSnapshot'
-  > & { createdAt?: Date | string },
-): CanonicalBall {
-  const createdAt =
-    ball.createdAt instanceof Date
-      ? ball.createdAt.toISOString()
-      : typeof ball.createdAt === 'string'
-        ? ball.createdAt
-        : new Date().toISOString();
-
-  return {
+/**
+ * Encodes a canonical ball record into a lossless compact v2 BSON document.
+ */
+export function toCompactBallDoc(
+  ball: GeneratedBallRecord | CanonicalBall,
+  createdAt?: Date,
+): CompactBallDocument {
+  const doc: CompactBallDocument = {
     matchId: ball.matchId,
     cycle: ball.cycle,
     seq: ball.seq,
     innings: ball.innings,
     over: ball.over,
-    deliveryNumber: ball.deliveryNumber,
-    batter: ball.batter,
-    bowler: ball.bowler,
-    battingRuns: ball.battingRuns,
-    extras: ball.extras,
-    extraType: ball.extraType,
-    isLegal: ball.isLegal,
-    isFreeHit: ball.isFreeHit,
+    v: 2,
+    dn: ball.deliveryNumber,
+    bt: ball.batter,
+    bw: ball.bowler,
+    r: ball.battingRuns,
+    sr: ball.scoreSnapshot.runs,
+    sw: ball.scoreSnapshot.wickets,
+    sb: ball.scoreSnapshot.legalBalls,
+  };
+
+  if (ball.extraType === 'wide') {
+    doc.et = 1;
+  } else if (ball.extraType === 'no_ball') {
+    doc.et = 2;
+  }
+
+  const expectedDefaultExtra = ball.extraType === 'none' ? 0 : 1;
+  if (ball.extras !== expectedDefaultExtra) {
+    doc.ex = ball.extras;
+  }
+
+  if (ball.isFreeHit) {
+    doc.fh = 1;
+  }
+
+  if (ball.wicket.isWicket && ball.wicket.kind) {
+    doc.wk = WICKET_KIND_TO_CODE[ball.wicket.kind] ?? 0;
+    if (ball.wicket.playerOut && ball.wicket.playerOut !== ball.batter) {
+      doc.wo = ball.wicket.playerOut;
+    }
+  }
+
+  if (ball.scoreSnapshot.target !== null) {
+    doc.tg = ball.scoreSnapshot.target;
+  }
+
+  if (createdAt) {
+    doc.createdAt = createdAt;
+  }
+
+  return doc;
+}
+
+export type BallLike =
+  | (Partial<BallFields> & {
+      matchId: string;
+      cycle: number;
+      seq: number;
+      innings: 1 | 2;
+      over: number;
+      createdAt?: Date | string;
+    })
+  | GeneratedBallRecord;
+
+/**
+ * Decodes either a compact v2 MongoDB document or a legacy v1 document/GeneratedBallRecord
+ * into the exact canonical public API / WebSocket Ball representation.
+ */
+export function serializeBall(ball: BallLike): CanonicalBall {
+  const raw = ball as Partial<BallFields> & Partial<GeneratedBallRecord> & { createdAt?: Date | string };
+  const createdAt =
+    raw.createdAt instanceof Date
+      ? raw.createdAt.toISOString()
+      : typeof raw.createdAt === 'string'
+        ? raw.createdAt
+        : new Date().toISOString();
+
+  // Compact v2 path
+  if (raw.v === 2 || raw.sr !== undefined) {
+    const extraType: ExtraType = raw.et === 1 ? 'wide' : raw.et === 2 ? 'no_ball' : 'none';
+    const isLegal = extraType === 'none';
+    const extras = raw.ex !== undefined ? raw.ex : extraType === 'none' ? 0 : 1;
+    const batter = raw.bt ?? '';
+    const runs = raw.sr ?? 0;
+    const wickets = raw.sw ?? 0;
+    const legalBalls = raw.sb ?? 0;
+    const target = raw.tg ?? null;
+    const isWicket = raw.wk !== undefined;
+
+    return {
+      matchId: raw.matchId!,
+      cycle: raw.cycle!,
+      seq: raw.seq!,
+      innings: raw.innings!,
+      over: raw.over!,
+      deliveryNumber: raw.dn ?? 1,
+      batter,
+      bowler: raw.bw ?? '',
+      battingRuns: raw.r ?? 0,
+      extras,
+      extraType,
+      isLegal,
+      isFreeHit: raw.fh === 1,
+      wicket: isWicket
+        ? {
+            isWicket: true,
+            kind: CODE_TO_WICKET_KIND[raw.wk!] ?? 'bowled',
+            playerOut: raw.wo ?? batter,
+          }
+        : { isWicket: false, kind: null, playerOut: null },
+      scoreSnapshot: {
+        runs,
+        wickets,
+        legalBalls,
+        overs: formatOvers(legalBalls),
+        runRate: calculateRunRate(runs, legalBalls),
+        requiredRunRate:
+          raw.innings === 2 ? calculateRequiredRunRate(target, runs, legalBalls) : null,
+        target,
+      },
+      createdAt,
+    };
+  }
+
+  // Legacy v1 / GeneratedBallRecord path
+  return {
+    matchId: raw.matchId!,
+    cycle: raw.cycle!,
+    seq: raw.seq!,
+    innings: raw.innings!,
+    over: raw.over!,
+    deliveryNumber: raw.deliveryNumber!,
+    batter: raw.batter!,
+    bowler: raw.bowler!,
+    battingRuns: raw.battingRuns!,
+    extras: raw.extras!,
+    extraType: raw.extraType!,
+    isLegal: raw.isLegal!,
+    isFreeHit: raw.isFreeHit!,
     wicket: {
-      isWicket: ball.wicket.isWicket,
-      kind: ball.wicket.kind,
-      playerOut: ball.wicket.playerOut,
+      isWicket: raw.wicket!.isWicket,
+      kind: raw.wicket!.kind,
+      playerOut: raw.wicket!.playerOut,
     },
     scoreSnapshot: {
-      runs: ball.scoreSnapshot.runs,
-      wickets: ball.scoreSnapshot.wickets,
-      legalBalls: ball.scoreSnapshot.legalBalls,
-      overs: ball.scoreSnapshot.overs,
-      runRate: ball.scoreSnapshot.runRate,
-      requiredRunRate: ball.scoreSnapshot.requiredRunRate,
-      target: ball.scoreSnapshot.target,
+      runs: raw.scoreSnapshot!.runs,
+      wickets: raw.scoreSnapshot!.wickets,
+      legalBalls: raw.scoreSnapshot!.legalBalls,
+      overs: raw.scoreSnapshot!.overs,
+      runRate: raw.scoreSnapshot!.runRate,
+      requiredRunRate: raw.scoreSnapshot!.requiredRunRate,
+      target: raw.scoreSnapshot!.target,
     },
     createdAt,
   };

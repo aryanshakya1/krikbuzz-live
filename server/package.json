@@ -11,7 +11,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "seed:admin": "tsx src/scripts/seedAdmin.ts",
-    "test:ws-load": "tsx src/scripts/wsLoadTest.ts"
+    "test:ws-load": "tsx src/scripts/wsLoadTest.ts",
+    "migrate:balls": "tsx src/scripts/migrateBallsToCompact.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
