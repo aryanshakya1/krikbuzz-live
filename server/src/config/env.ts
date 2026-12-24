@@ -27,6 +27,22 @@ export const envSchema = z.object({
       `SIMULATOR_INTERVAL_MS must not exceed ${MAX_COMPETITION_SIMULATOR_INTERVAL_MS} ms for competition compliance`,
     )
     .default(DEFAULT_SIMULATOR_INTERVAL_MS),
+  AI_ENABLED: z.string().optional().default('false'),
+  GEMINI_DECISIONS_API_ENABLED: z.string().optional().default('false'),
+  GEMINI_API_KEY: z.string().optional().default(''),
+  GEMINI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(8000),
+  GEMINI_PRIMARY_MODEL: z.string().trim().min(1).default('gemini-3.5-flash-lite'),
+  GEMINI_FALLBACK_MODEL: z.string().trim().min(1).default('gemini-3.1-flash-lite'),
+  GEMINI_MODERATION_MODEL: z.string().trim().min(1).default('gemini-3.1-flash-lite'),
+  GEMINI_PRIMARY_RPM: z.coerce.number().int().min(1).max(15).default(12),
+  GEMINI_PRIMARY_TPM: z.coerce.number().int().min(1000).max(250000).default(200000),
+  GEMINI_PRIMARY_RPD: z.coerce.number().int().min(1).max(500).default(450),
+  GEMINI_FALLBACK_RPM: z.coerce.number().int().min(1).max(15).default(12),
+  GEMINI_FALLBACK_TPM: z.coerce.number().int().min(1000).max(250000).default(200000),
+  GEMINI_FALLBACK_RPD: z.coerce.number().int().min(1).max(500).default(450),
+  GEMINI_MODERATION_RPM: z.coerce.number().int().min(1).max(200).default(12),
+  GEMINI_MODERATION_TPM: z.coerce.number().int().min(1000).max(250000).default(200000),
+  GEMINI_MODERATION_RPD: z.coerce.number().int().min(1).max(10000).default(450),
 });
 
 export function parseEnv(rawEnv: Record<string, string | undefined>) {
@@ -50,6 +66,10 @@ export function parseEnv(rawEnv: Record<string, string | undefined>) {
       raw.SIMULATOR_ENABLED !== ''
         ? raw.SIMULATOR_ENABLED === 'true'
         : raw.NODE_ENV !== 'test',
+    AI_ENABLED: raw.AI_ENABLED.trim().toLowerCase() === 'true',
+    GEMINI_DECISIONS_API_ENABLED:
+      raw.GEMINI_DECISIONS_API_ENABLED.trim().toLowerCase() === 'true',
+    GEMINI_API_KEY: raw.GEMINI_API_KEY.trim(),
   };
 }
 

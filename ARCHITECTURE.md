@@ -190,3 +190,24 @@ The competition requires:
 - **Measured Storage & Scalability**: Measured `Prediction` BSON sizes are **218 bytes** (`pending`) and **239 bytes** (`settled`), plus an estimated ~180 bytes of index overhead across `_id` and 4 secondary indexes (~419 bytes total logical per settled prediction). At 10 predictions/fan/day over 39 days: 100 active fans ≈ 16.3 MB, 1,000 active fans ≈ 163.4 MB, and 10,000 active fans ≈ 1.63 GB (which would exceed Atlas M0 512 MB). Scaling to 100,000 concurrent fans would require a materialized leaderboard, Redis Pub/Sub fan-out, and horizontal WebSocket servers.
 - **Process-Local Mutex Limitation**: `runWithMatchLock(matchId, ...)` serializes predictions and simulator ticks within a single Node.js process; horizontal multi-instance scaling will require a distributed lock or single-writer match owner.
 
+## 12. Phase 3A — Gemini AI Integration & Quota Management (Dec 24, 2026)
+
+### Verified Models, Routing & Decisions API Policy
+- **Primary Q&A & Summary Model**: `gemini-3.5-flash-lite` (verified via `models.list()` and live `generateContent`).
+- **Primary Moderation & Fallback Model**: `gemini-3.1-flash-lite` (verified via `models.list()` and direct moderation smoke test).
+- **Decisions API (`gemini-decision-2`)**: Disabled by default (`GEMINI_DECISIONS_API_ENABLED=false`) because it is inaccessible on the free-tier API key (`INVALID_MODEL`). `createDecision()` is only attempted when explicitly enabled.
+- **Moderation Result Semantics**: `AiService.moderateMessage()` returns `status: 'allowed' | 'rejected' | 'unavailable'` (plus `errorCode` when unavailable) so M5 can return HTTP `422` for abusive content and HTTP `503`/`429` for service unavailability while failing closed (`allowed: false`).
+
+### Free-Tier Quotas & QuotaManager Strategy
+| Model | Role | Verified Limit (RPM / TPM / RPD) | Configured Operational Cap | Reserved RPD |
+|---|---|---:|---:|---:|
+| `gemini-3.5-flash-lite` | Q&A, Summaries, Mod Fallback | 15 / 250,000 / 500 | 12 / 200,000 / 450 | 50 |
+| `gemini-3.1-flash-lite` | Moderation, Q&A Fallback | 15 / 250,000 / 500 | 12 / 200,000 / 450 | 50 |
+
+- **Note on Quota Independence**: While Google AI Studio displays separate per-model rows, quota independence between `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite` is not guaranteed without project-level verification; cross-model fallback is therefore guarded by each model's own conservative cap (`12 RPM / 200k TPM / 450 RPD`).
+- **Reset, Atomicity & Retention**: RPM/TPM use bounded 60-second sliding windows in memory; RPD resets at **Midnight Pacific Time (`America/Los_Angeles`, handling both PST and PDT)** and is enforced atomically in MongoDB (`AiQuotaUsage` with conditional `requestsUsed < effectiveRpdLimit` update + 30-day TTL index on `updatedAt`).
+- **SDK Retry & Concurrency Safety**: `SdkGeminiClient` configures `httpOptions.retryOptions.attempts = 1` (disabling the SDK's default 5-attempt auto-retry) and passes `AbortSignal` on timeouts, while `AiService` bounds in-flight requests (`maxInFlight = 8`) so every outgoing HTTP attempt is accounted for.
+- **Limitations**: Application-side quota tracking is single-process for RPM/TPM (multi-instance deployment would require shared Redis counters) and cannot observe external requests made outside this backend using the same Google Cloud project/API key.
+- **Commentary Policy (Zero Runtime Cost)**: Ball-by-ball commentary will use a deterministic, versioned library of AI-authored templates populated with authoritative cricket data (0 runtime Gemini API calls) and is **not** fresh per-ball generative AI inference.
+- **Manual Smoke Test**: Run `npm run smoke:ai --workspace=server` (never executed in CI or `npm test`).
+

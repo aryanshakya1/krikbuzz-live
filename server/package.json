@@ -12,9 +12,11 @@
     "typecheck": "tsc --noEmit",
     "seed:admin": "tsx src/scripts/seedAdmin.ts",
     "test:ws-load": "tsx src/scripts/wsLoadTest.ts",
-    "migrate:balls": "tsx src/scripts/migrateBallsToCompact.ts"
+    "migrate:balls": "tsx src/scripts/migrateBallsToCompact.ts",
+    "smoke:ai": "tsx src/scripts/aiSmokeTest.ts"
   },
   "dependencies": {
+    "@google/genai": "^3.12.0",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
