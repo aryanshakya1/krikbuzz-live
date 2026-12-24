@@ -94,14 +94,13 @@ The competition requires:
 2. **Native WebSocket (`/ws`)** and **REST (`/api`)** reachable through the public URL.
 3. Free-tier services without paid dependencies.
 
-### Platform Evaluation
-- **Frontend — Vercel (Free Tier)**: Ideal for static Vite React builds. Supports custom `VITE_API_BASE_URL` and `VITE_WS_URL` (or Vercel rewrites for `/api/*`, though direct `wss://` to the backend host is more reliable for long-lived WebSockets because Vercel Serverless Functions have short execution timeouts and do not host persistent `ws` servers).
-- **Backend — Serverless (Vercel/Netlify Functions) -> NOT VIABLE**: Serverless functions sleep/terminate between requests and cannot run a continuous 2.5s simulator loop or hold persistent WebSocket connections.
-- **Backend — Persistent Node.js Free Hosting**:
-  - **Koyeb (Free Web Service)** or **Render (Free Web Service)** or **Oracle Cloud Always Free VM / Fly.io**:
-    - *Caveat on Render Free*: Spins down after 15 minutes of inactivity, which would pause the simulator unless kept warm or run on an always-on instance.
-    - *Koyeb Free / Always-Free VM*: Keeps a container running continuously; supports native WebSockets (`wss://`) over standard port 443 on the public URL.
-    - *Recommendation*: Deploy frontend on **Vercel** and backend on **Koyeb** (or **Render** with external uptime/health ping or **Oracle Cloud Always Free** if available). Both REST (`https://<backend>/api/...`) and WebSocket (`wss://<backend>/ws`) share the same public backend origin, avoiding proxy/CORS issues.
+### Platform Evaluation & Intended Deployment
+- **Intended Production Architecture (Single-Origin Render Web Service)**:
+  - **One Render Web Service**: Express serves the built React production bundle (`client/dist`) and hosts same-origin REST (`/api/*`) and native WebSocket (`/ws`) endpoints over HTTPS/WSS. No separate Vercel frontend is used unless explicitly approved.
+  - **Database**: MongoDB Atlas M0 (`512 MiB` / `536,870,912 bytes`).
+  - **AI**: Existing Google Gemini free-tier API (`gemini-3.5-flash-lite` / `gemini-3.1-flash-lite`).
+  - **Serverless (Vercel/Netlify Functions) -> NOT VIABLE**: Serverless functions sleep/terminate between requests and cannot run a continuous simulator loop or hold persistent `ws` connections.
+  - **Render Free Caveat**: Render Free Web Services spin down after 15 minutes of inactivity, which pauses the simulator unless kept warm or upgraded to an always-on instance.
 - **Database — MongoDB Atlas (M0 Free Tier, 512 MB)**:
   - *Storage math*: At 1 ball every 2.5s = 34,560 balls/day. Across ~41 days (Dec 21 – Jan 31) = ~1.42 million balls. At ~500 bytes/ball document + indexes, that is ~700–900 MB, which **exceeds 512 MB** if every cycle's raw balls are kept forever!
   - *Mitigation*: Keep `seq` monotonically increasing, store compact ball documents, and archive/prune *old completed match cycles* only if storage approaches 400 MB while keeping the active cycle and recent cycles intact for replay (or document the 512 MB Atlas M0 limit and cycle retention window).
@@ -164,10 +163,9 @@ The competition requires:
 - Unexpected closes schedule exponential backoff with jitter (`600ms` base, `15s` cap), preserving the last known scoreboard while displaying `Reconnecting` or `Offline` status.
 - Sequence gaps (`seq > lastSeq + 1`) trigger socket close `4009` and immediate replay recovery from `lastSeq`.
 
-### Single-Origin vs Split Deployment Findings
-- **Vercel Frontend + Persistent Node Backend (Split-Origin)**: Works with `VITE_API_BASE_URL` and `VITE_WS_URL` pointing to the backend host, **but** the Vercel URL itself (`https://app.vercel.app`) will NOT natively serve `/ws` unless proxied, and Vercel Serverless Functions cannot host persistent `ws` connections.
-- **Recommended Competition Architecture**: Serve the built React `client/dist` static bundle directly from the persistent Express+`ws` Node.js server (single-origin HTTPS/WSS) OR put a WebSocket-capable reverse proxy in front of both so the submitted public URL directly satisfies both `/api/*` and `/ws`.
-- **Free-Tier Hosting Caveat**: Render Free spins down after 15 minutes of inactivity (pausing the simulator); Koyeb Free or an always-free VM (e.g., Oracle Cloud Always Free) is required for uninterrupted 24/7 simulation through January 31, 2027.
+### Single-Origin Deployment Architecture
+- **Single-Origin Render Web Service**: Express serves the built React `client/dist` static bundle alongside `/api/*` and `/ws` on the same public origin (HTTPS/WSS), eliminating split-origin CORS/proxy issues without needing a separate Vercel frontend.
+- **Free-Tier Hosting Caveat**: Render Free spins down after 15 minutes of inactivity (pausing the simulator); external keep-alive or an always-on instance is required for uninterrupted 24/7 simulation through January 31, 2027.
 
 ## 11. M4 Predictions & Live Leaderboard Architecture (Dec 23, 2026)
 

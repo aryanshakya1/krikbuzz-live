@@ -4,7 +4,7 @@ import { HttpError } from '../middleware/errorHandler.js';
 import { AskRateLimitError, askService } from '../services/ask/askService.js';
 
 const askRequestSchema = z.object({
-  question: z.string({ required_error: 'Question is required' }),
+  question: z.string({ error: 'Question is required' }),
 });
 
 export async function postAskMatchController(

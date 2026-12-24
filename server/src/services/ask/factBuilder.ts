@@ -2,6 +2,10 @@ import { calculateRunRate, formatOvers } from '../cricketEngine.js';
 import type { VerifiedFact } from './ask.types.js';
 import type { ToolExecutionResult } from './matchDataTools.js';
 
+function plural(count: number, singular: string, pluralWord = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : pluralWord}`;
+}
+
 export interface BuiltFactBundle {
   toolKind: ToolExecutionResult['kind'];
   facts: VerifiedFact[];
@@ -267,7 +271,7 @@ export function buildFactBundle(result: ToolExecutionResult): BuiltFactBundle {
         add({
           id: `ball_${idx + 1}`,
           label: `Ov ${Math.max(0, b.over - 1)}.${b.deliveryNumber}`,
-          value: `${b.bowler} to ${b.batter}: ${total} run(s)${b.wicket.isWicket ? ' (WICKET)' : ''}`,
+          value: `${b.bowler} to ${b.batter}: ${plural(total, 'run')}${b.wicket.isWicket ? ' (WICKET)' : ''}`,
           source: `Ball #${b.seq}`,
         });
       });
@@ -278,7 +282,7 @@ export function buildFactBundle(result: ToolExecutionResult): BuiltFactBundle {
       add({ id: 'recent_runs', label: 'Runs in Recent Deliveries', value: totalRuns, unit: 'runs', source: 'Ball History' });
       add({ id: 'recent_wickets', label: 'Wickets in Recent Deliveries', value: totalWkts, source: 'Ball History' });
       mandatoryFactIds.push('recent_runs', 'recent_wickets');
-      deterministicAnswer = `Last ${result.balls.length} deliveries: ${totalRuns} runs and ${totalWkts} wicket(s). Latest ball (${Math.max(0, last.over - 1)}.${last.deliveryNumber}): ${last.commentary ?? `${last.bowler} to ${last.batter}`}`;
+      deterministicAnswer = `Last ${result.balls.length} deliveries: ${plural(totalRuns, 'run')} and ${plural(totalWkts, 'wicket')}. Latest ball (${Math.max(0, last.over - 1)}.${last.deliveryNumber}): ${last.commentary ?? `${last.bowler} to ${last.batter}`}`;
       break;
     }
 
@@ -313,7 +317,7 @@ export function buildFactBundle(result: ToolExecutionResult): BuiltFactBundle {
       if (result.noCompletedOvers && result.overs.length === 1) {
         const ov = result.overs[0]!;
         const label = result.isPartialEnd ? 'ended mid-over' : 'in progress';
-        deterministicAnswer = `No over has been completed yet in Innings ${result.innings}. Current Over ${ov.over} (${label}): ${ov.runs} runs and ${ov.wickets} wicket(s) (${ov.extras} extras, ${ov.legalBalls} legal balls).`;
+        deterministicAnswer = `No over has been completed yet in Innings ${result.innings}. Current Over ${ov.over} (${label}): ${plural(ov.runs, 'run')} and ${plural(ov.wickets, 'wicket')} (${plural(ov.extras, 'extra')}, ${plural(ov.legalBalls, 'legal ball')}).`;
       } else if (result.overs.length === 1) {
         const ov = result.overs[0]!;
         const statusNote = result.isPartialEnd
@@ -321,7 +325,7 @@ export function buildFactBundle(result: ToolExecutionResult): BuiltFactBundle {
           : result.isCurrentInProgress
             ? ' (in progress)'
             : '';
-        deterministicAnswer = `Innings ${result.innings}, Over ${ov.over}${statusNote}: ${ov.runs} runs and ${ov.wickets} wicket(s) (${ov.extras} extras, ${ov.legalBalls} legal balls).`;
+        deterministicAnswer = `Innings ${result.innings}, Over ${ov.over}${statusNote}: ${plural(ov.runs, 'run')} and ${plural(ov.wickets, 'wicket')} (${plural(ov.extras, 'extra')}, ${plural(ov.legalBalls, 'legal ball')}).`;
       } else {
         const range = `${result.overs[0]!.over}–${result.overs[result.overs.length - 1]!.over}`;
         const statusNote = result.isPartialEnd
@@ -329,7 +333,7 @@ export function buildFactBundle(result: ToolExecutionResult): BuiltFactBundle {
           : result.isCurrentInProgress
             ? ' (latest over in progress)'
             : '';
-        deterministicAnswer = `Innings ${result.innings}, Overs ${range}${statusNote}: ${totalRuns} runs scored and ${totalWickets} wicket(s) lost across ${result.overs.length} over(s).`;
+        deterministicAnswer = `Innings ${result.innings}, Overs ${range}${statusNote}: ${plural(totalRuns, 'run')} scored and ${plural(totalWickets, 'wicket')} lost across ${plural(result.overs.length, 'over')}.`;
       }
       break;
     }

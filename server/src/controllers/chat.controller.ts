@@ -4,7 +4,7 @@ import { HttpError } from '../middleware/errorHandler.js';
 import { ChatRateLimitError, chatService } from '../services/chat/chatService.js';
 
 const createChatSchema = z.object({
-  text: z.string({ required_error: 'Message text is required' }),
+  text: z.string({ error: 'Message text is required' }),
 });
 
 const chatHistoryQuerySchema = z.object({

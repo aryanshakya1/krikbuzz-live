@@ -170,7 +170,8 @@ describe('Phase 3E — Grounded Ask the Match AI Assistant', () => {
       .send({ question: 'What happened in over 1?' });
     expect(over1Res.status).toBe(200);
     expect(over1Res.body.answer).toContain('18 runs'); // 4+6+1(wd)+1+2+0+4 = 18
-    expect(over1Res.body.answer).toContain('1 wicket(s)');
+    expect(over1Res.body.answer).toContain('1 wicket');
+    expect(over1Res.body.answer).not.toContain('wicket(s)');
 
     // Also verify legacy v1 ball decoding inside getOverSummary by inserting a legacy v1 doc for Over 3
     await Ball.create({

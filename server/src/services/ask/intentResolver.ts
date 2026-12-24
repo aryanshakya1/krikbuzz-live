@@ -13,7 +13,7 @@ const aiIntentSchema = z
   .object({
     supported: z.boolean(),
     tool: z.string().nullable(),
-    args: z.record(z.unknown()).nullable(),
+    args: z.record(z.string(), z.unknown()).nullable(),
     refusalCode: z.enum(REFUSAL_CODES).nullable(),
   })
   .strict();

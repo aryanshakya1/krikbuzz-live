@@ -5,6 +5,10 @@ import { calculateRunRate, formatOvers } from '../cricketEngine.js';
 import { serializeBall, type CanonicalBall } from '../matchSerializer.js';
 import type { CompletedInningsFacts, SummaryHighlightCandidate } from './summary.types.js';
 
+function plural(count: number, singular: string, pluralWord = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : pluralWord}`;
+}
+
 interface ReconstructedBatter {
   name: string;
   runs: number;
@@ -381,7 +385,7 @@ export async function buildCompletedInningsHighlights(
       id: 'highest_over',
       category: 'over',
       title: 'Highest-Scoring Over',
-      text: `Over ${bestOver.over} produced ${bestOver.runs} runs${bestOver.wickets > 0 ? ` and ${bestOver.wickets} wicket(s)` : ''} (${bestOver.legalBalls} legal balls${partialSuffix}).`,
+      text: `Over ${bestOver.over} produced ${plural(bestOver.runs, 'run')}${bestOver.wickets > 0 ? ` and ${plural(bestOver.wickets, 'wicket')}` : ''} (${plural(bestOver.legalBalls, 'legal ball')}${partialSuffix}).`,
       source: `Innings ${innings} Over ${bestOver.over}`,
       priority: 78,
     });
@@ -394,7 +398,7 @@ export async function buildCompletedInningsHighlights(
         id: 'wicket_over',
         category: 'over',
         title: 'Key Breakthrough Over',
-        text: `Over ${wOv.over} saw ${wOv.wickets} wicket(s) fall for ${wOv.runs} runs.`,
+        text: `Over ${wOv.over} saw ${plural(wOv.wickets, 'wicket')} fall for ${plural(wOv.runs, 'run')}.`,
         source: `Innings ${innings} Over ${wOv.over}`,
         priority: 80,
       });
@@ -406,7 +410,7 @@ export async function buildCompletedInningsHighlights(
     id: 'boundary_profile',
     category: 'innings',
     title: 'Scoring Profile',
-    text: `${facts.battingTeam} hit ${facts.fours} four(s) and ${facts.sixes} six(es), with ${facts.extras} extras and ${facts.dotBallPercentage}% legal dot balls.`,
+    text: `${facts.battingTeam} hit ${plural(facts.fours, 'four')} and ${plural(facts.sixes, 'six', 'sixes')}, with ${plural(facts.extras, 'extra')} and ${facts.dotBallPercentage}% legal dot balls.`,
     source: `Innings ${innings} Analytics`,
     priority: 70,
   });

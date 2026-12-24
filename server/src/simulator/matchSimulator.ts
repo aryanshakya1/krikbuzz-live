@@ -85,7 +85,8 @@ function isUnsupportedTransactionError(error: unknown): boolean {
     err.code === 20 ||
     err.codeName === 'IllegalOperation' ||
     (typeof err.message === 'string' &&
-      err.message.includes('Transaction numbers are only allowed on a replica set'))
+      (err.message.includes('Transaction numbers are only allowed on a replica set') ||
+        err.message.includes('does not support retryable writes')))
   );
 }
 
