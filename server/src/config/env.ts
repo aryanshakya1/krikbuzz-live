@@ -53,6 +53,12 @@ export const envSchema = z.object({
   CHAT_USER_DAILY_MODERATION_LIMIT: z.coerce.number().int().min(1).max(500).default(60),
   CHAT_MODERATION_CACHE_TTL_MS: z.coerce.number().int().min(1000).max(86400000).default(3600000),
   CHAT_MODERATION_CACHE_MAX: z.coerce.number().int().min(10).max(10000).default(500),
+  ASK_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(30).default(5),
+  ASK_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(300000).default(60000),
+  ASK_USER_DAILY_LIMIT: z.coerce.number().int().min(1).max(200).default(20),
+  ASK_CACHE_TTL_MS: z.coerce.number().int().min(1000).max(300000).default(15000),
+  ASK_CACHE_MAX: z.coerce.number().int().min(10).max(5000).default(300),
+  ASK_OVERALL_DEADLINE_MS: z.coerce.number().int().min(500).max(60000).default(12000),
 });
 
 export function parseEnv(rawEnv: Record<string, string | undefined>) {

@@ -1,4 +1,5 @@
 import type {
+  AskMatchResponse,
   AuthResponse,
   AuthUser,
   BallData,
@@ -186,5 +187,15 @@ export async function sendChatMessage(
   return apiRequest<{ message: ChatMessageData }>(`/api/matches/${matchId}/chat`, {
     method: 'POST',
     body: JSON.stringify({ text }),
+  });
+}
+
+export async function askMatchQuestion(
+  matchId: string,
+  question: string,
+): Promise<AskMatchResponse> {
+  return apiRequest<AskMatchResponse>(`/api/matches/${matchId}/ask`, {
+    method: 'POST',
+    body: JSON.stringify({ question }),
   });
 }

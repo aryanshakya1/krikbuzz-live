@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { postAskMatchController } from '../controllers/ask.controller.js';
 import {
   getChatHistoryController,
   postChatMessageController,
@@ -30,4 +31,5 @@ matchRouter.get('/:id/predictions/me', requireAuth, getMyPredictionsController);
 matchRouter.get('/:id/leaderboard', getLeaderboardController);
 matchRouter.get('/:id/chat', getChatHistoryController);
 matchRouter.post('/:id/chat', requireAuth, requireRole('fan'), postChatMessageController);
+matchRouter.post('/:id/ask', requireAuth, postAskMatchController);
 matchRouter.post('/:id/simulate', requireAuth, requireRole('admin'), simulateMatchController);

@@ -209,7 +209,12 @@ export class AiService {
     estimatedTokens: number,
     primaryModel: string,
     fallbackModel: string | null,
-    invoke: (model: string) => Promise<{ result: T; usage: AiUsageMetadata | null }>,
+    invoke: (
+      model: string,
+      remainingTimeoutMs?: number,
+    ) => Promise<{ result: T; usage: AiUsageMetadata | null }>,
+    deadlineAtMs?: number,
+    baseTimeoutMs?: number,
   ): Promise<{ result: T; model: string; fallbackUsed: boolean; latencyMs: number; usage: AiUsageMetadata | null }> {
     const client = this.getClient();
     void client; // ensures enabled + apiKey validation before quota reservation
@@ -228,6 +233,17 @@ export class AiService {
       const attemptsAllowed = 1 + maxRetries;
 
       for (let attempt = 1; attempt <= attemptsAllowed; attempt += 1) {
+        if (deadlineAtMs !== undefined && Date.now() >= deadlineAtMs) {
+          throw new AiError('TIMEOUT', 'Overall AI deadline exceeded', {
+            statusCode: 504,
+            retryable: false,
+            model,
+          });
+        }
+        const remainingTimeoutMs =
+          deadlineAtMs !== undefined
+            ? Math.max(1, Math.min(baseTimeoutMs ?? this.config.timeoutMs, deadlineAtMs - Date.now()))
+            : baseTimeoutMs;
         let reservation: { pacificDate: string } | null = null;
         const startedAt = Date.now();
         const maxInFlight = this.config.maxInFlight ?? 8;
@@ -241,7 +257,7 @@ export class AiService {
         this.inFlightCount += 1;
         try {
           reservation = await this.quotaManager.reserve(model, estimatedTokens, purpose);
-          const { result, usage } = await invoke(model);
+          const { result, usage } = await invoke(model, remainingTimeoutMs);
           if (usage && reservation) {
             await this.quotaManager.recordActualUsage(
               model,
@@ -329,6 +345,7 @@ export class AiService {
     model?: string;
     fallbackModel?: string | null;
     timeoutMs?: number;
+    deadlineAtMs?: number;
   }): Promise<StructuredGenerationResult<T>> {
     const client = this.getClient();
     const purpose = options.purpose ?? 'qa';
@@ -347,13 +364,13 @@ export class AiService {
       estTokens,
       primaryModel,
       fallbackModel,
-      async (model) => {
+      async (model, remainingTimeoutMs) => {
         const res = await client.generateContent({
           model,
           prompt: options.prompt,
           systemInstruction: options.systemInstruction,
           responseMimeType: 'application/json',
-          timeoutMs,
+          timeoutMs: remainingTimeoutMs ?? timeoutMs,
         });
 
         let parsedJson: unknown;
@@ -378,6 +395,8 @@ export class AiService {
 
         return { result: validated.data, usage: res.usage };
       },
+      options.deadlineAtMs,
+      timeoutMs,
     );
 
     return {

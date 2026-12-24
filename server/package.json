@@ -13,7 +13,8 @@
     "seed:admin": "tsx src/scripts/seedAdmin.ts",
     "test:ws-load": "tsx src/scripts/wsLoadTest.ts",
     "migrate:balls": "tsx src/scripts/migrateBallsToCompact.ts",
-    "smoke:ai": "tsx src/scripts/aiSmokeTest.ts"
+    "smoke:ai": "tsx src/scripts/aiSmokeTest.ts",
+    "smoke:ask": "tsx src/scripts/askSmokeTest.ts"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",

@@ -6,8 +6,10 @@ import {
   MessageSquare,
   Radio,
   RefreshCw,
+  Sparkles,
   WifiOff,
 } from 'lucide-react';
+import { AskMatchPanel } from '../components/ai/AskMatchPanel';
 import { MatchAnalyticsPanel } from '../components/analytics/MatchAnalyticsPanel';
 import { FanChatPanel } from '../components/chat/FanChatPanel';
 import { BallFeedPanel } from '../components/commentary/BallFeedPanel';
@@ -17,13 +19,14 @@ import { MatchHeroCard } from '../components/scoreboard/MatchHeroCard';
 import { ScorecardPanel } from '../components/scorecard/ScorecardPanel';
 import { useSharedMatchStream } from '../context/MatchStreamContext';
 
-type TabId = 'live' | 'scorecard' | 'analytics' | 'chat';
+type TabId = 'live' | 'scorecard' | 'analytics' | 'chat' | 'ask';
 
 const TABS: { id: TabId; label: string; icon: typeof Radio }[] = [
   { id: 'live', label: 'Live', icon: Radio },
   { id: 'scorecard', label: 'Scorecard', icon: ClipboardList },
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   { id: 'chat', label: 'Fan Chat', icon: MessageSquare },
+  { id: 'ask', label: 'Ask AI', icon: Sparkles },
 ];
 
 export function MatchCentrePage() {
@@ -174,6 +177,7 @@ export function MatchCentrePage() {
           {activeTab === 'chat' && (
             <FanChatPanel matchId={match.matchId} connectionStatus={connectionStatus} />
           )}
+          {activeTab === 'ask' && <AskMatchPanel match={match} />}
         </div>
 
         {/* Secondary 35% Column: Sticky Predictions, Leaderboard & Match Summary */}

@@ -205,6 +205,23 @@ export interface ChatHistoryResponse {
   hasMore: boolean;
 }
 
+export type AskAnswerMode =
+  | 'gemini_grounded'
+  | 'deterministic_fallback'
+  | 'safe_refusal'
+  | 'cached';
+
+export interface AskMatchResponse {
+  answer: string;
+  sources: string[];
+  asOfSeq: number;
+  cycle: number;
+  innings: 1 | 2;
+  asOfOvers: string;
+  cached: boolean;
+  answerMode: AskAnswerMode;
+}
+
 export type WsServerMessage =
   | ({ type: 'ball' } & BallData)
   | {

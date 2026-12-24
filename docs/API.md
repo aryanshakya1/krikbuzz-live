@@ -213,6 +213,27 @@ Public endpoint returning paginated public chat history in ascending chronologic
 - Query params: `limit` (default `30`, max `50`), `before` (cursor `${createdAt.toISOString()}::${_id}`).
 - Response (`200 OK`): `{ "matchId": "demo", "messages": [...], "nextCursor": "..." | null, "hasMore": boolean }`
 
+### `POST /api/matches/:id/ask` (Implemented — Dec 24)
+Authenticated grounded Q&A endpoint (`fan` and `admin` roles permitted).
+- Headers: `Authorization: Bearer <JWT_TOKEN>`
+- Request body: `{ "question": "Who has scored the most runs?" }` (1–500 chars after normalization)
+- Response (`200 OK`):
+```json
+{
+  "answer": "...",
+  "sources": ["Innings 1 Scorecard"],
+  "asOfSeq": 42,
+  "cycle": 1,
+  "innings": 1,
+  "asOfOvers": "7.0",
+  "cached": false,
+  "answerMode": "gemini_grounded"
+}
+```
+- `answerMode`: `"gemini_grounded"` | `"deterministic_fallback"` | `"safe_refusal"`.
+- Grounding & deadline: overall AI deadline (`ASK_OVERALL_DEADLINE_MS`, default `12000` ms) bounds both intent resolution and answer planning, falling back deterministically without inventing stats; refusals use enum `refusalCode` mapped to server-owned messages; `"last over"` queries the last completed over while `"current over"` queries the in-progress over.
+- Errors: `400` invalid question, `401` unauthenticated, `404` match not found, `429` per-user rate limit (`5/60s`, with `Retry-After`) or daily user/global Q&A quota exceeded.
+
 ### `POST /api/matches/:id/simulate` (Admin only)
 - Headers: `Authorization: Bearer <ADMIN_JWT_TOKEN>`
 - Triggers one serialized step on the match simulator (optionally accepts `{ battingRuns, extraType, wicket }`).

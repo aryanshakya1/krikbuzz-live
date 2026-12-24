@@ -238,3 +238,20 @@ The competition requires:
 - **Storage & Bandwidth**: **0 bytes** added to MongoDB (`serializeBall()` computes `commentary` on read for both compact v2 and legacy v1). Adds **~75 bytes** average (**103 bytes** max in benchmark) per serialized ball event (~1.5 KB/s at 50 fans, ~30.0 KB/s at 1,000 fans, ~3.0 MB/s at 100,000 fans at 2.5s intervals).
 - **Performance (10,000 ops)**: median **0.0048 ms**, p95 **0.0153 ms**, max **1.0093 ms**.
 
+---
+
+## 15. Phase 3E — Grounded Ask the Match AI Assistant (Dec 24, 2026)
+
+### Grounded Pipeline (`server/src/services/ask/`)
+- **Mandatory Endpoint**: `POST /api/matches/:id/ask` (`requireAuth`, permits both `fan` and `admin`; `401` when unauthenticated).
+- **Whitelisted Read-Only Retrieval (`matchDataTools.ts`)**: 10 Zod-validated tools (`getMatchOverview`, `getBattingStats`, `getBowlingStats`, `getPlayerStats`, `getRecentDeliveries`, `getOverSummary`, `getChaseSituation`, `getMatchResult`, `getInningsStats`, `getTeamComparison`). Every `Ball` query filters `{ matchId, cycle, seq: { $lte: match.lastSeq } }` and decodes compact v2 / legacy v1 documents via `serializeBall()`. Gemini never generates MongoDB queries or code.
+- **Hybrid Intent Resolution (`intentResolver.ts`)**: Deterministic regex/entity routing handles common questions (top scorer, top bowler, run rate, chase math, over summaries, recent balls, player stats, innings comparison, match result) and adversarial/unsupported refusals (weather, ball speed, shot direction, career records, secret extraction) with **0 Gemini calls**. Unmatched cricket questions fall back to `gemini-3.5-flash-lite` structured JSON intent classification (`purpose: 'qa'`).
+- **Hallucination Prevention (`factBuilder.ts`, `answerValidator.ts`, `answerRenderer.ts`)**:
+  - `buildFactBundle()` computes `VerifiedFact[]`, `mandatoryFactIds[]`, `sources`, and `deterministicAnswer` strictly from authoritative server data.
+  - Gemini receives only `VerifiedFact[]` and returns a `.strict()` `AnswerPlan` (`supported`, `answerStyle: 'concise' | 'detailed' | 'comparison'`, `selectedFactIds[]`, `refusalReason`) with **zero** free-form factual prose.
+  - `validateAnswerPlan()` rejects unexpected fields, unknown `selectedFactIds`, omitted `mandatoryFactIds` (e.g., tied leaders), and orphaned entity statistics; `renderGroundedAnswer()` renders all prose and facts exclusively from server-owned templates, falling back to `deterministicAnswer` (`answerMode: 'deterministic_fallback'`) on AI unavailability, timeout, or validation failure.
+- **Rate Limits, Cache & Storage**:
+  - Sliding window `5` requests / `60s` per user (`AskRateLimiter`), plus MongoDB-backed `UserAskQuotaUsage` (`20/day` PT, 3-day TTL on `updatedAt`, 99 bytes BSON/doc).
+  - Snapshot-keyed LRU `AskCache` (`matchId`, `cycle`, `lastSeq` or `completed:<cycle>`, normalized question, `toolKey` + args; 15s live / 5m completed TTL) with in-flight promise deduplication; transient fallbacks while AI is enabled are never cached.
+  - Single-process `AskRateLimiter` and `AskCache` are in-memory per Node instance; horizontal scaling requires shared Redis state.
+
