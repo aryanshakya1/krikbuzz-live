@@ -18,6 +18,10 @@ import {
   getMyPredictionsController,
 } from '../controllers/prediction.controller.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import {
+  getInningsSummaryController,
+  postGenerateSummaryController,
+} from '../controllers/summary.controller.js';
 
 export const matchRouter = Router();
 
@@ -32,4 +36,10 @@ matchRouter.get('/:id/leaderboard', getLeaderboardController);
 matchRouter.get('/:id/chat', getChatHistoryController);
 matchRouter.post('/:id/chat', requireAuth, requireRole('fan'), postChatMessageController);
 matchRouter.post('/:id/ask', requireAuth, postAskMatchController);
+matchRouter.get('/:id/innings/:innings/summary', getInningsSummaryController);
+matchRouter.post(
+  '/:id/innings/:innings/summary/generate',
+  requireAuth,
+  postGenerateSummaryController,
+);
 matchRouter.post('/:id/simulate', requireAuth, requireRole('admin'), simulateMatchController);

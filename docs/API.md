@@ -234,6 +234,18 @@ Authenticated grounded Q&A endpoint (`fan` and `admin` roles permitted).
 - Grounding & deadline: overall AI deadline (`ASK_OVERALL_DEADLINE_MS`, default `12000` ms) bounds both intent resolution and answer planning, falling back deterministically without inventing stats; refusals use enum `refusalCode` mapped to server-owned messages; `"last over"` queries the last completed over while `"current over"` queries the in-progress over.
 - Errors: `400` invalid question, `401` unauthenticated, `404` match not found, `429` per-user rate limit (`5/60s`, with `Retry-After`) or daily user/global Q&A quota exceeded.
 
+### `GET /api/matches/:id/innings/:innings/summary` (Implemented — Dec 24)
+Public endpoint returning a 3-highlight summary for a completed innings (`0` Gemini calls).
+- Query params: optional `?cycle=5` (defaults to current cycle).
+- Response (`200 OK`): `{ matchId, cycle, innings, finalSeq, team, bowlingTeam, score: { runs, wickets, overs, runRate }, target, result, highlights: [{ id, title, text, source }, ...], summaryMode: "gemini_grounded" | "deterministic_fallback", summaryStyle, cached }`.
+- Errors: `400` invalid innings/cycle, `404` unknown match or missing historical innings, `409` innings still in progress.
+
+### `POST /api/matches/:id/innings/:innings/summary/generate` (Implemented — Dec 24)
+Authenticated endpoint (`requireAuth`) that generates and persists Gemini highlight rankings (`purpose: 'summary'`) for a completed innings, or returns the persisted cache hit (`cached: true`).
+- Headers: `Authorization: Bearer <JWT_TOKEN>`
+- Body/Query: optional `{ "cycle": 5 }` or `?cycle=5`.
+- Errors: `400`, `401`, `404`, `409` (in progress), `429` (`3/60s` rate limit with `Retry-After` or `5/day` user summary budget exceeded).
+
 ### `POST /api/matches/:id/simulate` (Admin only)
 - Headers: `Authorization: Bearer <ADMIN_JWT_TOKEN>`
 - Triggers one serialized step on the match simulator (optionally accepts `{ battingRuns, extraType, wicket }`).

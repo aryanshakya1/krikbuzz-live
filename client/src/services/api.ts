@@ -5,6 +5,7 @@ import type {
   BallData,
   ChatHistoryResponse,
   ChatMessageData,
+  InningsSummaryResponse,
   LeaderboardEntry,
   MatchData,
   MatchSnapshot,
@@ -198,4 +199,29 @@ export async function askMatchQuestion(
     method: 'POST',
     body: JSON.stringify({ question }),
   });
+}
+
+export async function fetchInningsSummary(
+  matchId: string,
+  innings: 1 | 2,
+  cycle?: number,
+): Promise<InningsSummaryResponse> {
+  const qs = cycle !== undefined ? `?cycle=${cycle}` : '';
+  return apiRequest<InningsSummaryResponse>(
+    `/api/matches/${matchId}/innings/${innings}/summary${qs}`,
+  );
+}
+
+export async function generateInningsSummary(
+  matchId: string,
+  innings: 1 | 2,
+  cycle?: number,
+): Promise<InningsSummaryResponse> {
+  return apiRequest<InningsSummaryResponse>(
+    `/api/matches/${matchId}/innings/${innings}/summary/generate`,
+    {
+      method: 'POST',
+      body: JSON.stringify(cycle !== undefined ? { cycle } : {}),
+    },
+  );
 }

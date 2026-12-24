@@ -255,3 +255,16 @@ The competition requires:
   - Snapshot-keyed LRU `AskCache` (`matchId`, `cycle`, `lastSeq` or `completed:<cycle>`, normalized question, `toolKey` + args; 15s live / 5m completed TTL) with in-flight promise deduplication; transient fallbacks while AI is enabled are never cached.
   - Single-process `AskRateLimiter` and `AskCache` are in-memory per Node instance; horizontal scaling requires shared Redis state.
 
+---
+
+## 16. Phase 3F — Gold AI Innings Summaries (Dec 24, 2026)
+
+### Hybrid Architecture (`server/src/services/summary/`)
+- **Automatic Deterministic Summaries (`GET /api/matches/:id/innings/:innings/summary?cycle=N`)**: Public endpoint making **0 Gemini calls**. Reconstructs completed innings facts lazily from committed `Ball` documents (both compact v2 and legacy v1 via `serializeBall()`) and `Match` metadata, rejecting in-progress innings (`409`) and missing cycles (`404`). Returns a deterministic 3-highlight summary unless a persisted Gemini selection already exists.
+- **On-Demand Gemini Enhancement (`POST /api/matches/:id/innings/:innings/summary/generate`)**: Authenticated endpoint (`requireAuth`) using `purpose: 'summary'` (`GEMINI_PRIMARY_SUMMARY_RPD=50`, `SUMMARY_OVERALL_DEADLINE_MS=8000`). Gemini receives only a bounded list of server-computed `SummaryHighlightCandidate`s and returns a `.strict()` `SummaryPlan` (`selectedHighlightIds: [id1, id2, id3]`, `summaryStyle: 'balanced' | 'batting_focused' | 'bowling_focused'`). `validateSummaryPlan()` enforces 3 unique valid IDs; `renderSummaryHighlights()` renders all text from server-owned templates.
+- **Persistent Caching & Storage**:
+  - `InningsSummary` (~268 bytes BSON/doc) stores only `{ matchId, cycle, innings, finalSeq, summaryVersion, selectedHighlightIds, summaryStyle, modelName, generatedAt }` with a unique compound index `{ matchId, cycle, innings, finalSeq, summaryVersion }`.
+  - Cache hits consume **0** Gemini quota and **0** user daily budget (`UserSummaryQuotaUsage`, ~80 bytes BSON/doc, 3-day TTL, `5/day` PT; `SummaryRateLimiter` `3/60s`).
+  - At up to `50` uncached AI generations/day over 39 days (1,950 docs), `InningsSummary` adds < **0.6 MB** logical BSON + index overhead.
+- **Competition Limitation**: Because AI enhancement is triggered on demand (to stay within the 50 RPD free-tier summary budget across ~144 simulated innings/day) rather than automatically for every simulated innings, only innings enhanced on demand (or served from persistent cache) carry `gemini_grounded` selections; all others automatically receive deterministic 3-highlight summaries.
+

@@ -59,6 +59,10 @@ export const envSchema = z.object({
   ASK_CACHE_TTL_MS: z.coerce.number().int().min(1000).max(300000).default(15000),
   ASK_CACHE_MAX: z.coerce.number().int().min(10).max(5000).default(300),
   ASK_OVERALL_DEADLINE_MS: z.coerce.number().int().min(500).max(60000).default(12000),
+  SUMMARY_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(30).default(3),
+  SUMMARY_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(300000).default(60000),
+  SUMMARY_USER_DAILY_LIMIT: z.coerce.number().int().min(1).max(100).default(5),
+  SUMMARY_OVERALL_DEADLINE_MS: z.coerce.number().int().min(500).max(60000).default(8000),
 });
 
 export function parseEnv(rawEnv: Record<string, string | undefined>) {

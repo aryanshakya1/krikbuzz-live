@@ -211,6 +211,34 @@ export type AskAnswerMode =
   | 'safe_refusal'
   | 'cached';
 
+export interface SummaryHighlightData {
+  id: string;
+  title: string;
+  text: string;
+  source: string;
+}
+
+export interface InningsSummaryResponse {
+  matchId: string;
+  cycle: number;
+  innings: 1 | 2;
+  finalSeq: number;
+  team: string;
+  bowlingTeam: string;
+  score: {
+    runs: number;
+    wickets: number;
+    overs: string;
+    runRate: number;
+  };
+  target: number | null;
+  result: string | null;
+  highlights: [SummaryHighlightData, SummaryHighlightData, SummaryHighlightData];
+  summaryMode: 'gemini_grounded' | 'deterministic_fallback';
+  summaryStyle: 'balanced' | 'batting_focused' | 'bowling_focused';
+  cached: boolean;
+}
+
 export interface AskMatchResponse {
   answer: string;
   sources: string[];

@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from 'react';
 import {
   AlertCircle,
+  Award,
   BarChart3,
   ClipboardList,
   MessageSquare,
@@ -17,14 +18,16 @@ import { LeaderboardPanel } from '../components/leaderboard/LeaderboardPanel';
 import { PredictionPanel } from '../components/predictions/PredictionPanel';
 import { MatchHeroCard } from '../components/scoreboard/MatchHeroCard';
 import { ScorecardPanel } from '../components/scorecard/ScorecardPanel';
+import { InningsSummaryPanel } from '../components/summary/InningsSummaryPanel';
 import { useSharedMatchStream } from '../context/MatchStreamContext';
 
-type TabId = 'live' | 'scorecard' | 'analytics' | 'chat' | 'ask';
+type TabId = 'live' | 'scorecard' | 'analytics' | 'summary' | 'chat' | 'ask';
 
 const TABS: { id: TabId; label: string; icon: typeof Radio }[] = [
   { id: 'live', label: 'Live', icon: Radio },
   { id: 'scorecard', label: 'Scorecard', icon: ClipboardList },
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+  { id: 'summary', label: 'Summary', icon: Award },
   { id: 'chat', label: 'Fan Chat', icon: MessageSquare },
   { id: 'ask', label: 'Ask AI', icon: Sparkles },
 ];
@@ -174,6 +177,7 @@ export function MatchCentrePage() {
           {activeTab === 'analytics' && (
             <MatchAnalyticsPanel match={match} analytics={analytics} />
           )}
+          {activeTab === 'summary' && <InningsSummaryPanel match={match} />}
           {activeTab === 'chat' && (
             <FanChatPanel matchId={match.matchId} connectionStatus={connectionStatus} />
           )}
