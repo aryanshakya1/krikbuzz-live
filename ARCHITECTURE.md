@@ -211,3 +211,20 @@ The competition requires:
 - **Commentary Policy (Zero Runtime Cost)**: Ball-by-ball commentary will use a deterministic, versioned library of AI-authored templates populated with authoritative cricket data (0 runtime Gemini API calls) and is **not** fresh per-ball generative AI inference.
 - **Manual Smoke Test**: Run `npm run smoke:ai --workspace=server` (never executed in CI or `npm test`).
 
+## 13. M5 — Real-Time Fan Chat & AI Moderation (Dec 24, 2026)
+
+### Chat Pipeline & Non-Blocking Guarantee
+- `POST /api/matches/:id/chat` validates `Match.exists`, normalizes Unicode (`NFC`, strips control chars, max 280 code points), enforces the `5 attempts / 10s` per-user sliding-window rate limit (counting rejected attempts and setting `Retry-After`), runs deterministic spam/profanity pre-filters, checks `ModerationCache` (SHA-256 of `v1:<normalizedText>`, bounded 500-entry LRU, 1h TTL, never caching `unavailable`), and calls `aiService.moderateMessage()` (`gemini-3.1-flash-lite` primary, `gemini-3.5-flash-lite` fallback).
+- Chat submission **never** acquires `matchSimulator.runWithMatchLock`, so slow AI moderation never blocks cricket ball persistence or WebSocket delivery.
+- Approved messages are persisted to `ChatMessage` (`{ matchId, userId, displayName, text, createdAt }` with index `{ matchId: 1, createdAt: -1, _id: -1 }`) and broadcast over `/ws` as `{ type: "chat", matchId, message }` without assigning a ball `seq`.
+- **Reconnect Recovery**: On WebSocket reconnect (`wasReconnect`), the client invalidates `chat-history` (`GET /api/matches/:id/chat?limit=30`) and merges recent history with live `chat` events by `message.id` (only recent history is recovered, not unlimited replay).
+
+### Purpose-Specific Quota Allocation & Measured Chat Storage
+- `QuotaManager` enforces per-purpose daily budgets atomically in MongoDB (`AiQuotaUsage.purposeUsage`):
+  - `gemini-3.1-flash-lite` (450 RPD): `moderation: 350`, `qa: 50`, `summary: 0` (50 unallocated safety reserve).
+  - `gemini-3.5-flash-lite` (450 RPD): `qa: 300`, `summary: 50`, `moderation: 50` (50 unallocated safety reserve).
+- **Measured `ChatMessage` BSON sizes**: typical ASCII **159 B**, max 280 ASCII **400 B**, max 280 Hindi **960 B**, max 280 4-byte Unicode **1,240 B**, max 80-char displayName **198 B** (+ ~90 B estimated index overhead).
+- **Per-User Daily Quota (`UserChatQuotaUsage`)**: **99 B** BSON (+ ~80 B estimated index overhead) persisted atomically in MongoDB with a 3-day TTL index on `updatedAt` (~0.54 MB for 1,000 active chatters/day).
+- **39-day chat projections (typical ~249 B logical)**: 100 msgs/day ≈ **0.97 MB**, 400 msgs/day ≈ **3.88 MB**, 1,000 msgs/day ≈ **9.71 MB** (fits inside Atlas M0 without deleting match history; single-process 5/10s rate limiter would move to Redis for multi-instance scaling).
+- **Privacy**: Submitted chat text is sent to Google Gemini for moderation; emails, JWTs, and raw provider errors are never sent or exposed.
+

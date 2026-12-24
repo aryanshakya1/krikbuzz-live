@@ -1,5 +1,9 @@
 import { Router } from 'express';
 import {
+  getChatHistoryController,
+  postChatMessageController,
+} from '../controllers/chat.controller.js';
+import {
   getMatchBallHistoryController,
   getMatchBallsController,
   getMatchController,
@@ -24,4 +28,6 @@ matchRouter.get('/:id/balls', getMatchBallsController);
 matchRouter.post('/:id/predictions', requireAuth, requireRole('fan'), createPredictionController);
 matchRouter.get('/:id/predictions/me', requireAuth, getMyPredictionsController);
 matchRouter.get('/:id/leaderboard', getLeaderboardController);
+matchRouter.get('/:id/chat', getChatHistoryController);
+matchRouter.post('/:id/chat', requireAuth, requireRole('fan'), postChatMessageController);
 matchRouter.post('/:id/simulate', requireAuth, requireRole('admin'), simulateMatchController);

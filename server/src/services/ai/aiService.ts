@@ -116,20 +116,33 @@ export class AiService {
       maxInFlight: options?.config?.maxInFlight ?? 8,
     };
 
-    const defaultQuotaConfigs: Record<string, { rpm: number; tpm: number; rpd: number; reservedRpd: number }> = {
+    const defaultQuotaConfigs: Record<string, import('./types.js').ModelQuotaConfig> = {
       [this.config.primaryModel]: {
         rpm: env.GEMINI_PRIMARY_RPM,
         tpm: env.GEMINI_PRIMARY_TPM,
         rpd: env.GEMINI_PRIMARY_RPD,
         reservedRpd: 50,
+        purposeBudgets: {
+          qa: env.GEMINI_PRIMARY_QA_RPD,
+          summary: env.GEMINI_PRIMARY_SUMMARY_RPD,
+          moderation: env.GEMINI_PRIMARY_MODERATION_RPD,
+        },
       },
-      [this.config.fallbackModel]: {
+    };
+
+    if (!(this.config.fallbackModel in defaultQuotaConfigs)) {
+      defaultQuotaConfigs[this.config.fallbackModel] = {
         rpm: env.GEMINI_FALLBACK_RPM,
         tpm: env.GEMINI_FALLBACK_TPM,
         rpd: env.GEMINI_FALLBACK_RPD,
         reservedRpd: 50,
-      },
-    };
+        purposeBudgets: {
+          moderation: env.GEMINI_MODERATION_BUDGET_RPD,
+          qa: env.GEMINI_FALLBACK_QA_RPD,
+          summary: 0,
+        },
+      };
+    }
 
     if (!(this.config.moderationModel in defaultQuotaConfigs)) {
       defaultQuotaConfigs[this.config.moderationModel] = {
@@ -137,6 +150,9 @@ export class AiService {
         tpm: env.GEMINI_MODERATION_TPM,
         rpd: env.GEMINI_MODERATION_RPD,
         reservedRpd: 50,
+        purposeBudgets: {
+          moderation: env.GEMINI_MODERATION_BUDGET_RPD,
+        },
       };
     }
 

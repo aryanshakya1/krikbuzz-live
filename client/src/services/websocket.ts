@@ -35,6 +35,9 @@ export function parseWsMessage(raw: string): WsServerMessage | null {
     if (data.type === 'leaderboard' && Array.isArray(data.leaderboard)) {
       return data as WsServerMessage;
     }
+    if (data.type === 'chat' && data.message && typeof data.message.id === 'string') {
+      return data as WsServerMessage;
+    }
     return null;
   } catch {
     return null;

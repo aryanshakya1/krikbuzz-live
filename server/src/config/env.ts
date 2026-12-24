@@ -43,6 +43,16 @@ export const envSchema = z.object({
   GEMINI_MODERATION_RPM: z.coerce.number().int().min(1).max(200).default(12),
   GEMINI_MODERATION_TPM: z.coerce.number().int().min(1000).max(250000).default(200000),
   GEMINI_MODERATION_RPD: z.coerce.number().int().min(1).max(10000).default(450),
+  GEMINI_PRIMARY_QA_RPD: z.coerce.number().int().min(0).max(500).default(300),
+  GEMINI_PRIMARY_SUMMARY_RPD: z.coerce.number().int().min(0).max(500).default(50),
+  GEMINI_PRIMARY_MODERATION_RPD: z.coerce.number().int().min(0).max(500).default(50),
+  GEMINI_MODERATION_BUDGET_RPD: z.coerce.number().int().min(0).max(500).default(350),
+  GEMINI_FALLBACK_QA_RPD: z.coerce.number().int().min(0).max(500).default(50),
+  CHAT_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(5).default(5),
+  CHAT_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(10000).max(60000).default(10000),
+  CHAT_USER_DAILY_MODERATION_LIMIT: z.coerce.number().int().min(1).max(500).default(60),
+  CHAT_MODERATION_CACHE_TTL_MS: z.coerce.number().int().min(1000).max(86400000).default(3600000),
+  CHAT_MODERATION_CACHE_MAX: z.coerce.number().int().min(10).max(10000).default(500),
 });
 
 export function parseEnv(rawEnv: Record<string, string | undefined>) {
@@ -56,6 +66,21 @@ export function parseEnv(rawEnv: Record<string, string | undefined>) {
   const raw = parsed.data;
   if (raw.NODE_ENV === 'production' && raw.JWT_SECRET.trim().length < 32) {
     throw new Error('JWT_SECRET must be at least 32 characters in production.');
+  }
+
+  const primaryPurposeSum =
+    raw.GEMINI_PRIMARY_QA_RPD + raw.GEMINI_PRIMARY_SUMMARY_RPD + raw.GEMINI_PRIMARY_MODERATION_RPD;
+  if (primaryPurposeSum > raw.GEMINI_PRIMARY_RPD) {
+    throw new Error(
+      `Primary purpose allocations (${primaryPurposeSum}) exceed GEMINI_PRIMARY_RPD (${raw.GEMINI_PRIMARY_RPD})`,
+    );
+  }
+
+  const fallbackPurposeSum = raw.GEMINI_MODERATION_BUDGET_RPD + raw.GEMINI_FALLBACK_QA_RPD;
+  if (fallbackPurposeSum > raw.GEMINI_FALLBACK_RPD) {
+    throw new Error(
+      `Fallback purpose allocations (${fallbackPurposeSum}) exceed GEMINI_FALLBACK_RPD (${raw.GEMINI_FALLBACK_RPD})`,
+    );
   }
 
   return {

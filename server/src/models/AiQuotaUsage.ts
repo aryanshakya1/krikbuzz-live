@@ -5,6 +5,12 @@ export interface IAiQuotaUsage extends Document {
   pacificDate: string;
   requestsUsed: number;
   tokensUsed: number;
+  purposeUsage: {
+    moderation: number;
+    qa: number;
+    summary: number;
+    smoke_test: number;
+  };
   cooldownUntil: Date | null;
   updatedAt: Date;
 }
@@ -15,6 +21,12 @@ const aiQuotaUsageSchema = new Schema<IAiQuotaUsage>(
     pacificDate: { type: String, required: true },
     requestsUsed: { type: Number, required: true, default: 0 },
     tokensUsed: { type: Number, required: true, default: 0 },
+    purposeUsage: {
+      moderation: { type: Number, required: true, default: 0 },
+      qa: { type: Number, required: true, default: 0 },
+      summary: { type: Number, required: true, default: 0 },
+      smoke_test: { type: Number, required: true, default: 0 },
+    },
     cooldownUntil: { type: Date, default: null },
   },
   {

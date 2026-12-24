@@ -200,6 +200,19 @@ Public endpoint returning deterministic leaderboard rankings across all settled 
 }
 ```
 
+### `POST /api/matches/:id/chat` (Implemented — Dec 24)
+Requires `Authorization: Bearer <JWT_TOKEN>` with `role: "fan"`.
+- Request: `{ "text": "What a brilliant six!" }` (max 280 Unicode code points).
+- Rate limit: max 5 attempts per 10 seconds per authenticated fan across all matches (`429` with `Retry-After` header).
+- Moderation: deterministic spam/abuse pre-filter + Gemini AI moderation (`gemini-3.1-flash-lite`, fail-closed).
+- Response (`201 Created`): `{ "message": { "id", "matchId", "userId", "displayName", "text", "createdAt" } }`
+- Errors: `400` invalid/empty/oversized, `401` unauthenticated, `403` non-fan (`admin`), `404` unknown match, `422` abusive/prohibited content, `429` rate limit or quota exceeded, `503` AI moderation unavailable.
+
+### `GET /api/matches/:id/chat` (Supplementary — Dec 24)
+Public endpoint returning paginated public chat history in ascending chronological order.
+- Query params: `limit` (default `30`, max `50`), `before` (cursor `${createdAt.toISOString()}::${_id}`).
+- Response (`200 OK`): `{ "matchId": "demo", "messages": [...], "nextCursor": "..." | null, "hasMore": boolean }`
+
 ### `POST /api/matches/:id/simulate` (Admin only)
 - Headers: `Authorization: Bearer <ADMIN_JWT_TOKEN>`
 - Triggers one serialized step on the match simulator (optionally accepts `{ battingRuns, extraType, wicket }`).

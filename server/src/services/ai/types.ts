@@ -16,6 +16,8 @@ export interface ModelQuotaConfig {
   rpd: number;
   /** Daily requests reserved exclusively for critical purposes (moderation, qa, summary). */
   reservedRpd: number;
+  /** Optional explicit per-purpose daily budgets (sum must not exceed rpd). */
+  purposeBudgets?: Partial<Record<AiPurpose, number>>;
 }
 
 export interface AiUsageMetadata {
@@ -66,6 +68,8 @@ export interface QuotaSnapshot {
   rpdUsed: number;
   rpdLimit: number;
   reservedRpd: number;
+  purposeUsed: Record<AiPurpose, number>;
+  purposeLimits: Partial<Record<AiPurpose, number>>;
   cooldownUntil: string | null;
 }
 

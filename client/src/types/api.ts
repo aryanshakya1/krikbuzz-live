@@ -188,6 +188,22 @@ export interface LeaderboardEntry {
   settledPredictions: number;
 }
 
+export interface ChatMessageData {
+  id: string;
+  matchId: string;
+  userId: string;
+  displayName: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface ChatHistoryResponse {
+  matchId: string;
+  messages: ChatMessageData[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
 export type WsServerMessage =
   | ({ type: 'ball' } & BallData)
   | {
@@ -205,4 +221,9 @@ export type WsServerMessage =
       type: 'leaderboard';
       matchId: string;
       leaderboard: LeaderboardEntry[];
+    }
+  | {
+      type: 'chat';
+      matchId: string;
+      message: ChatMessageData;
     };

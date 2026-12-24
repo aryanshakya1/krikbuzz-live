@@ -3,11 +3,13 @@ import {
   AlertCircle,
   BarChart3,
   ClipboardList,
+  MessageSquare,
   Radio,
   RefreshCw,
   WifiOff,
 } from 'lucide-react';
 import { MatchAnalyticsPanel } from '../components/analytics/MatchAnalyticsPanel';
+import { FanChatPanel } from '../components/chat/FanChatPanel';
 import { BallFeedPanel } from '../components/commentary/BallFeedPanel';
 import { LeaderboardPanel } from '../components/leaderboard/LeaderboardPanel';
 import { PredictionPanel } from '../components/predictions/PredictionPanel';
@@ -15,12 +17,13 @@ import { MatchHeroCard } from '../components/scoreboard/MatchHeroCard';
 import { ScorecardPanel } from '../components/scorecard/ScorecardPanel';
 import { useSharedMatchStream } from '../context/MatchStreamContext';
 
-type TabId = 'live' | 'scorecard' | 'analytics';
+type TabId = 'live' | 'scorecard' | 'analytics' | 'chat';
 
 const TABS: { id: TabId; label: string; icon: typeof Radio }[] = [
   { id: 'live', label: 'Live', icon: Radio },
   { id: 'scorecard', label: 'Scorecard', icon: ClipboardList },
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+  { id: 'chat', label: 'Fan Chat', icon: MessageSquare },
 ];
 
 export function MatchCentrePage() {
@@ -167,6 +170,9 @@ export function MatchCentrePage() {
           {activeTab === 'scorecard' && <ScorecardPanel match={match} />}
           {activeTab === 'analytics' && (
             <MatchAnalyticsPanel match={match} analytics={analytics} />
+          )}
+          {activeTab === 'chat' && (
+            <FanChatPanel matchId={match.matchId} connectionStatus={connectionStatus} />
           )}
         </div>
 

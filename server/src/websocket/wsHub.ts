@@ -5,6 +5,7 @@ import { env } from '../config/env.js';
 import { Ball } from '../models/Ball.js';
 import { Match } from '../models/Match.js';
 import { formatMatchResponse, serializeBall, type FormattedMatch } from '../services/matchSerializer.js';
+import { chatService, type ChatBroadcastEvent } from '../services/chat/chatService.js';
 import {
   matchSimulator,
   type CommittedBallEvent,
@@ -108,6 +109,7 @@ export class WebSocketHub {
   private unsubscribeBall: (() => void) | null = null;
   private unsubscribePhase: (() => void) | null = null;
   private unsubscribeLeaderboard: (() => void) | null = null;
+  private unsubscribeChat: (() => void) | null = null;
   private httpServer: http.Server | null = null;
   private upgradeHandler: ((req: http.IncomingMessage, socket: Duplex, head: Buffer) => void) | null =
     null;
@@ -139,6 +141,9 @@ export class WebSocketHub {
     });
     this.unsubscribeLeaderboard = this.simulator.onLeaderboardUpdated((event) => {
       this.handleLeaderboardUpdated(event);
+    });
+    this.unsubscribeChat = chatService.onChatMessageCommitted((event) => {
+      this.handleChatBroadcast(event);
     });
 
     this.upgradeHandler = (req, socket, head) => {
@@ -502,6 +507,27 @@ export class WebSocketHub {
     }
   }
 
+  private handleChatBroadcast(event: ChatBroadcastEvent): void {
+    const subs = this.subscribersByMatch.get(event.matchId);
+    if (!subs || subs.size === 0) {
+      return;
+    }
+
+    const payload = JSON.stringify({
+      type: 'chat',
+      matchId: event.matchId,
+      message: event.message,
+    });
+
+    for (const client of subs) {
+      if (client.mode === 'live' && client.ws.readyState === WebSocket.OPEN) {
+        if (client.ws.bufferedAmount <= this.maxBufferedBytes) {
+          client.ws.send(payload);
+        }
+      }
+    }
+  }
+
   private runHeartbeat(): void {
     for (const client of this.clients) {
       if (!client.isAlive) {
@@ -532,6 +558,10 @@ export class WebSocketHub {
     if (this.unsubscribeLeaderboard) {
       this.unsubscribeLeaderboard();
       this.unsubscribeLeaderboard = null;
+    }
+    if (this.unsubscribeChat) {
+      this.unsubscribeChat();
+      this.unsubscribeChat = null;
     }
     if (this.httpServer && this.upgradeHandler) {
       this.httpServer.off('upgrade', this.upgradeHandler);

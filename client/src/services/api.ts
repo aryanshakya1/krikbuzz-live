@@ -2,6 +2,8 @@ import type {
   AuthResponse,
   AuthUser,
   BallData,
+  ChatHistoryResponse,
+  ChatMessageData,
   LeaderboardEntry,
   MatchData,
   MatchSnapshot,
@@ -158,4 +160,31 @@ export async function fetchLeaderboard(
   return apiRequest<{ matchId: string; leaderboard: LeaderboardEntry[] }>(
     `/api/matches/${matchId}/leaderboard`,
   );
+}
+
+export async function fetchChatHistory(
+  matchId = 'demo',
+  options?: { before?: string | null; limit?: number },
+): Promise<ChatHistoryResponse> {
+  const params = new URLSearchParams();
+  if (options?.before) {
+    params.set('before', options.before);
+  }
+  if (options?.limit !== undefined) {
+    params.set('limit', String(options.limit));
+  }
+  const qs = params.toString();
+  return apiRequest<ChatHistoryResponse>(
+    `/api/matches/${matchId}/chat${qs ? `?${qs}` : ''}`,
+  );
+}
+
+export async function sendChatMessage(
+  matchId: string,
+  text: string,
+): Promise<{ message: ChatMessageData }> {
+  return apiRequest<{ message: ChatMessageData }>(`/api/matches/${matchId}/chat`, {
+    method: 'POST',
+    body: JSON.stringify({ text }),
+  });
 }

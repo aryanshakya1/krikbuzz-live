@@ -182,6 +182,9 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
             void queryClient.invalidateQueries({ queryKey: ['leaderboard', matchId] });
             void queryClient.invalidateQueries({ queryKey: ['my-predictions', matchId] });
           }
+          if (wasReconnect) {
+            void queryClient.invalidateQueries({ queryKey: ['chat-history', matchId] });
+          }
 
           if (msg.match) {
             setStreamState((prev) => {
@@ -206,6 +209,17 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
             leaderboard: msg.leaderboard,
           });
           void queryClient.invalidateQueries({ queryKey: ['my-predictions', matchId] });
+        } else if (msg.type === 'chat') {
+          queryClient.setQueryData<import('../types/api').ChatMessageData[]>(
+            ['chat-live', matchId],
+            (prev = []) => {
+              if (prev.some((m) => m.id === msg.message.id)) {
+                return prev;
+              }
+              const next = [...prev, msg.message];
+              return next.length > 100 ? next.slice(next.length - 100) : next;
+            },
+          );
         }
       };
 

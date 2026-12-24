@@ -16,8 +16,13 @@ interface DailyUsageState {
   pacificDate: string;
   requestsUsed: number;
   tokensUsed: number;
+  purposeUsage: Record<AiPurpose, number>;
   cooldownUntilMs: number;
   hydratedFromDb: boolean;
+}
+
+function emptyPurposeUsage(): Record<AiPurpose, number> {
+  return { moderation: 0, qa: 0, summary: 0, smoke_test: 0 };
 }
 
 const ONE_MINUTE_MS = 60_000;
@@ -63,11 +68,24 @@ export class QuotaManager {
   ) {
     this.nowFn = options?.nowFn ?? (() => new Date());
     for (const [model, cfg] of Object.entries(initialConfigs)) {
-      this.configs.set(model, cfg);
+      this.configureModel(model, cfg);
     }
   }
 
   public configureModel(model: string, config: ModelQuotaConfig): void {
+    if (config.purposeBudgets) {
+      const allocated = Object.values(config.purposeBudgets).reduce<number>(
+        (sum, val) => sum + (val ?? 0),
+        0,
+      );
+      if (allocated > config.rpd) {
+        throw new AiError(
+          'CONFIGURATION_ERROR',
+          `Allocated purpose budgets (${allocated}) exceed model "${model}" RPD (${config.rpd})`,
+          { statusCode: 500, model },
+        );
+      }
+    }
     this.configs.set(model, config);
   }
 
@@ -118,6 +136,7 @@ export class QuotaManager {
       pacificDate,
       requestsUsed: 0,
       tokensUsed: 0,
+      purposeUsage: emptyPurposeUsage(),
       cooldownUntilMs: 0,
       hydratedFromDb: !this.isDbConnected(),
     };
@@ -129,6 +148,12 @@ export class QuotaManager {
           pacificDate,
           requestsUsed: doc.requestsUsed,
           tokensUsed: doc.tokensUsed,
+          purposeUsage: {
+            moderation: doc.purposeUsage?.moderation ?? 0,
+            qa: doc.purposeUsage?.qa ?? 0,
+            summary: doc.purposeUsage?.summary ?? 0,
+            smoke_test: doc.purposeUsage?.smoke_test ?? 0,
+          },
           cooldownUntilMs: doc.cooldownUntil ? new Date(doc.cooldownUntil).getTime() : 0,
           hydratedFromDb: true,
         };
@@ -175,10 +200,30 @@ export class QuotaManager {
         ? config.rpd
         : Math.max(0, config.rpd - config.reservedRpd);
 
+      const explicitPurposeCap = config.purposeBudgets?.[purpose];
+      const purposeCap =
+        explicitPurposeCap !== undefined
+          ? explicitPurposeCap
+          : purpose === 'smoke_test' && config.purposeBudgets
+            ? Math.max(
+                0,
+                effectiveRpdLimit -
+                  Object.values(config.purposeBudgets).reduce<number>((s, v) => s + (v ?? 0), 0),
+              )
+            : effectiveRpdLimit;
+
       if (daily.requestsUsed + 1 > effectiveRpdLimit) {
         throw new AiError(
           'QUOTA_EXHAUSTED',
           `Daily quota exhausted for "${model}" (${daily.requestsUsed}/${effectiveRpdLimit} RPD for ${pacificDate} PT)`,
+          { statusCode: 429, retryable: false, model },
+        );
+      }
+
+      if (daily.purposeUsage[purpose] + 1 > purposeCap) {
+        throw new AiError(
+          'QUOTA_EXHAUSTED',
+          `Purpose "${purpose}" daily quota exhausted for "${model}" (${daily.purposeUsage[purpose]}/${purposeCap} RPD for ${pacificDate} PT)`,
           { statusCode: 429, retryable: false, model },
         );
       }
@@ -208,21 +253,25 @@ export class QuotaManager {
           model,
           pacificDate,
           effectiveRpdLimit,
+          purpose,
+          purposeCap,
           estimatedTokens,
         );
         if (!updatedDoc) {
           throw new AiError(
             'QUOTA_EXHAUSTED',
-            `Daily quota exhausted for "${model}" (${effectiveRpdLimit} RPD for ${pacificDate} PT)`,
+            `Daily quota exhausted for "${model}" (${effectiveRpdLimit} RPD / ${purpose}:${purposeCap} for ${pacificDate} PT)`,
             { statusCode: 429, retryable: false, model },
           );
         }
         daily.requestsUsed = updatedDoc.requestsUsed;
         daily.tokensUsed = updatedDoc.tokensUsed;
+        daily.purposeUsage = updatedDoc.purposeUsage;
         daily.hydratedFromDb = true;
       } else {
         daily.requestsUsed += 1;
         daily.tokensUsed += estimatedTokens;
+        daily.purposeUsage[purpose] += 1;
       }
 
       // Reserve synchronously in rolling 60s window after DB atomic RPD check succeeds.
@@ -234,27 +283,44 @@ export class QuotaManager {
   }
 
   /**
-   * Atomically increments requestsUsed only while requestsUsed < effectiveRpdLimit.
-   * Prevents overshooting daily limits even if multiple callers contend on MongoDB.
+   * Atomically increments requestsUsed and purposeUsage.<purpose> only while both
+   * are below their configured daily limits.
    */
   private async reserveDailyInDbAtomically(
     modelName: string,
     pacificDate: string,
     effectiveRpdLimit: number,
+    purpose: AiPurpose,
+    purposeCap: number,
     estimatedTokens: number,
-  ): Promise<{ requestsUsed: number; tokensUsed: number } | null> {
-    if (effectiveRpdLimit <= 0) {
+  ): Promise<{ requestsUsed: number; tokensUsed: number; purposeUsage: Record<AiPurpose, number> } | null> {
+    if (effectiveRpdLimit <= 0 || purposeCap <= 0) {
       return null;
     }
 
+    const purposeField = `purposeUsage.${purpose}`;
     const updated = await AiQuotaUsage.findOneAndUpdate(
-      { modelName, pacificDate, requestsUsed: { $lt: effectiveRpdLimit } },
-      { $inc: { requestsUsed: 1, tokensUsed: estimatedTokens } },
+      {
+        modelName,
+        pacificDate,
+        requestsUsed: { $lt: effectiveRpdLimit },
+        [purposeField]: { $lt: purposeCap },
+      },
+      { $inc: { requestsUsed: 1, tokensUsed: estimatedTokens, [purposeField]: 1 } },
       { new: true },
     ).lean();
 
     if (updated) {
-      return { requestsUsed: updated.requestsUsed, tokensUsed: updated.tokensUsed };
+      return {
+        requestsUsed: updated.requestsUsed,
+        tokensUsed: updated.tokensUsed,
+        purposeUsage: {
+          moderation: updated.purposeUsage?.moderation ?? 0,
+          qa: updated.purposeUsage?.qa ?? 0,
+          summary: updated.purposeUsage?.summary ?? 0,
+          smoke_test: updated.purposeUsage?.smoke_test ?? 0,
+        },
+      };
     }
 
     const existing = await AiQuotaUsage.findOne({ modelName, pacificDate }).lean();
@@ -263,13 +329,20 @@ export class QuotaManager {
     }
 
     try {
+      const initialPurpose = emptyPurposeUsage();
+      initialPurpose[purpose] = 1;
       const created = await AiQuotaUsage.create({
         modelName,
         pacificDate,
         requestsUsed: 1,
         tokensUsed: estimatedTokens,
+        purposeUsage: initialPurpose,
       });
-      return { requestsUsed: created.requestsUsed, tokensUsed: created.tokensUsed };
+      return {
+        requestsUsed: created.requestsUsed,
+        tokensUsed: created.tokensUsed,
+        purposeUsage: initialPurpose,
+      };
     } catch (error) {
       if (
         typeof error === 'object' &&
@@ -278,11 +351,27 @@ export class QuotaManager {
         (error as { code?: number }).code === 11000
       ) {
         const retried = await AiQuotaUsage.findOneAndUpdate(
-          { modelName, pacificDate, requestsUsed: { $lt: effectiveRpdLimit } },
-          { $inc: { requestsUsed: 1, tokensUsed: estimatedTokens } },
+          {
+            modelName,
+            pacificDate,
+            requestsUsed: { $lt: effectiveRpdLimit },
+            [purposeField]: { $lt: purposeCap },
+          },
+          { $inc: { requestsUsed: 1, tokensUsed: estimatedTokens, [purposeField]: 1 } },
           { new: true },
         ).lean();
-        return retried ? { requestsUsed: retried.requestsUsed, tokensUsed: retried.tokensUsed } : null;
+        return retried
+          ? {
+              requestsUsed: retried.requestsUsed,
+              tokensUsed: retried.tokensUsed,
+              purposeUsage: {
+                moderation: retried.purposeUsage?.moderation ?? 0,
+                qa: retried.purposeUsage?.qa ?? 0,
+                summary: retried.purposeUsage?.summary ?? 0,
+                smoke_test: retried.purposeUsage?.smoke_test ?? 0,
+              },
+            }
+          : null;
       }
       throw error;
     }
@@ -367,6 +456,8 @@ export class QuotaManager {
         rpdUsed: daily.requestsUsed,
         rpdLimit: config.rpd,
         reservedRpd: config.reservedRpd,
+        purposeUsed: { ...daily.purposeUsage },
+        purposeLimits: config.purposeBudgets ?? {},
         cooldownUntil:
           daily.cooldownUntilMs > nowMs ? new Date(daily.cooldownUntilMs).toISOString() : null,
       };
