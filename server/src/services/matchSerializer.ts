@@ -1,5 +1,6 @@
 import type { BallFields, ExtraType, ScoreSnapshot, WicketInfo } from '../models/Ball.js';
 import type { IMatch } from '../models/Match.js';
+import { generateBallCommentarySafe } from './commentary/commentaryEngine.js';
 import {
   calculateRequiredRunRate,
   calculateRunRate,
@@ -50,6 +51,7 @@ export interface CanonicalBall {
   isFreeHit: boolean;
   wicket: WicketInfo;
   scoreSnapshot: ScoreSnapshot;
+  commentary?: string;
   createdAt: string;
 }
 
@@ -214,7 +216,7 @@ export function serializeBall(ball: BallLike): CanonicalBall {
     const target = raw.tg ?? null;
     const isWicket = raw.wk !== undefined;
 
-    return {
+    const canonical: CanonicalBall = {
       matchId: raw.matchId!,
       cycle: raw.cycle!,
       seq: raw.seq!,
@@ -247,10 +249,12 @@ export function serializeBall(ball: BallLike): CanonicalBall {
       },
       createdAt,
     };
+    canonical.commentary = generateBallCommentarySafe(canonical);
+    return canonical;
   }
 
   // Legacy v1 / GeneratedBallRecord path
-  return {
+  const legacyCanonical: CanonicalBall = {
     matchId: raw.matchId!,
     cycle: raw.cycle!,
     seq: raw.seq!,
@@ -280,4 +284,6 @@ export function serializeBall(ball: BallLike): CanonicalBall {
     },
     createdAt,
   };
+  legacyCanonical.commentary = generateBallCommentarySafe(legacyCanonical);
+  return legacyCanonical;
 }

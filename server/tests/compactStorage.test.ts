@@ -46,6 +46,7 @@ describe('Compact Ball Storage, Backward Compatibility & Simulator Config (Phase
 
       expect(decoded).toEqual({
         ...res.ball,
+        commentary: expect.any(String),
         createdAt: '2026-12-23T10:00:00.000Z',
       });
     }

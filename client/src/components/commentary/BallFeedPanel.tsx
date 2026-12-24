@@ -170,7 +170,8 @@ export function BallFeedPanel({
             Ball-by-Ball Live Feed
           </h2>
           <p className="text-xs text-[#94A3B8] mt-0.5">
-            Live match updates · Showing {visibleBalls.length} deliveries
+            Live match updates · AI-authored templates populated with verified match data · Showing{' '}
+            {visibleBalls.length} deliveries
           </p>
         </div>
       </div>
@@ -236,8 +237,8 @@ export function BallFeedPanel({
                               </span>
                             )}
                           </div>
-                          <p className="text-[#F8FAFC] mt-1 leading-snug">
-                            {describeBallDeterministically(ball)}
+                          <p className="text-[#F8FAFC] mt-1 leading-snug break-words">
+                            {ball.commentary ?? describeBallDeterministically(ball)}
                           </p>
                         </div>
                       </div>

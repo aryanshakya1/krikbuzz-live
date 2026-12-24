@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import { BallFeedPanel } from '../src/components/commentary/BallFeedPanel';
 import type { BallData, InningsAnalytics } from '../src/types/api';
 
@@ -33,6 +33,10 @@ function makeBall(seq: number, over: number, runs = 1): BallData {
 }
 
 describe('BallFeedPanel over summary accuracy', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   it('uses authoritative analytics for over summary when 18-ball window cuts through an over', () => {
     // 20 balls total -> visible window (18) shows seq 3..20, cutting Over 1 to only 4 balls (seq 3..6)
     const balls = Array.from({ length: 20 }, (_, i) => makeBall(i + 1, Math.floor(i / 6) + 1, 1));
@@ -63,5 +67,23 @@ describe('BallFeedPanel over summary accuracy', () => {
 
     // Over 1 only has 4 visible deliveries in the 18-ball window, yet must show full 14 runs · 1 wkt · End of Over
     expect(screen.getByText(/14 runs · 1 wkt · End of Over/)).toBeInTheDocument();
+  });
+
+  it('renders backend commentary text when present and displays transparent template attribution', () => {
+    const ballWithCommentary: BallData = {
+      ...makeBall(1, 1, 4),
+      commentary: 'FOUR! R. Sharma hits a boundary off M. Lomror. Score 4/0 (0.1 ov).',
+    };
+    render(
+      <BallFeedPanel
+        matchId="demo"
+        balls={[ballWithCommentary]}
+        analytics={{ cycle: 1, innings: [] }}
+      />,
+    );
+    expect(
+      screen.getByText('FOUR! R. Sharma hits a boundary off M. Lomror. Score 4/0 (0.1 ov).'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/AI-authored templates populated with verified match data/i)).toBeInTheDocument();
   });
 });

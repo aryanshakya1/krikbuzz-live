@@ -115,6 +115,7 @@ export interface BallData {
     target: number | null;
   };
   createdAt: string;
+  commentary?: string;
   committedAt?: number;
   match?: MatchData;
 }

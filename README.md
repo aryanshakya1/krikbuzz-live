@@ -13,6 +13,7 @@ Krikbuzz Live is a real-time, AI-powered cricket match centre built with the MER
 - [x] Day 2 (M3 + M7): Native `ws` hub on `/ws`, race-safe ordered replay, heartbeat & backpressure, `/api/matches/:id/snapshot`, Recharts analytics, batting/bowling scorecards, 50-client WS load test (`max 10 ms` local latency, 0 missing/duplicates)
 - [x] Day 3 (M4): Over Predictions (`0-5`, `6-10`, `11+`), server-side locking on first delivery (including wides/no-balls), idempotent settlement (`10/3/0` pts), persistent live leaderboard, and real-time `type: "leaderboard"` WS updates
 - [x] Day 3 (Phase 3A + M5): Gemini AI integration (`gemini-3.5-flash-lite` / `gemini-3.1-flash-lite`), persistent purpose-isolated quota manager, real-time fan chat, 5-per-10s rate limiting, deterministic + AI moderation, LRU cache, and `type: "chat"` WS broadcast
+- [x] Day 3 (Phase 3D): Deterministic factual ball-by-ball commentary engine (425 AI-authored templates, 0 runtime API calls, 0 DB storage overhead)
 - [ ] Day 4 (M6): Async AI commentary, grounded Ask the Match, innings summaries
 - [ ] Day 5: Full E2E/load tests, security review, production deployment
 

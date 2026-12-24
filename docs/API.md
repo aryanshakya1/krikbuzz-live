@@ -253,6 +253,7 @@ Public endpoint returning paginated public chat history in ascending chronologic
       "isFreeHit": false,
       "wicket": { "isWicket": false, "kind": null, "playerOut": null },
       "scoreSnapshot": { "runs": 4, "wickets": 0, "legalBalls": 1, "overs": "0.1", "runRate": 24, "requiredRunRate": null, "target": null },
+      "commentary": "FOUR! R. Sharma hits a boundary off M. Lomror. Score 4/0 (0.1 ov).",
       "createdAt": "2026-12-22T11:30:00.000Z"
     }
     ```

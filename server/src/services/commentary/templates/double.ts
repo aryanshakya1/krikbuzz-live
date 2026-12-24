@@ -1,0 +1,42 @@
+import type { CommentaryTemplate } from '../commentary.types.js';
+
+const LINES: readonly ((c: { batter: string; bowler: string; scoreStr: string; oversStr: string; runRateStr: string; over: number; notation: string }) => string)[] = [
+  (c) => `${c.batter} picks up 2 runs off ${c.bowler}. Score advances to ${c.scoreStr}.`,
+  (c) => `Two runs taken on ${c.notation} by ${c.batter} against ${c.bowler}.`,
+  (c) => `${c.batter} completes a pair of runs off ${c.bowler} (${c.scoreStr}).`,
+  (c) => `${c.batter} collects two runs from ${c.bowler}, lifting the total to ${c.scoreStr}.`,
+  (c) => `A pair of runs for ${c.batter} on delivery ${c.notation} from ${c.bowler}.`,
+  (c) => `${c.bowler} concedes 2 runs to ${c.batter}; ${c.oversStr} overs at ${c.scoreStr}.`,
+  (c) => `Two runs added as ${c.batter} scores 2 against ${c.bowler}.`,
+  (c) => `${c.batter} adds 2 off ${c.bowler}, pushing the run rate to ${c.runRateStr}.`,
+  (c) => `Two runs scored by ${c.batter} off ${c.bowler} in over ${c.over}.`,
+  (c) => `2 runs to ${c.batter}; the scoreboard reads ${c.scoreStr} after ${c.oversStr} ov.`,
+  (c) => `${c.batter} adds a couple off ${c.bowler} on ball ${c.notation}.`,
+  (c) => `Two runs banked by ${c.batter} against ${c.bowler}; total ${c.scoreStr}.`,
+  (c) => `${c.bowler} gives away 2 runs to ${c.batter} at ${c.oversStr} overs.`,
+  (c) => `2 runs recorded for ${c.batter} off ${c.bowler} (${c.scoreStr}).`,
+  (c) => `${c.batter} converts ${c.notation} into two runs against ${c.bowler}.`,
+  (c) => `A brace of runs takes the innings to ${c.scoreStr}—${c.batter} off ${c.bowler}.`,
+  (c) => `${c.batter} scores two off ${c.bowler}; run rate ${c.runRateStr}.`,
+  (c) => `Two runs on the board from ${c.batter}, facing ${c.bowler} in over ${c.over}.`,
+  (c) => `${c.batter} pockets 2 runs off ${c.bowler}, moving the score to ${c.scoreStr}.`,
+  (c) => `Delivery ${c.notation} produces two runs for ${c.batter} off ${c.bowler}.`,
+  (c) => `${c.batter} picks up two against ${c.bowler}; score ${c.scoreStr}.`,
+  (c) => `2 runs added to the tally by ${c.batter} off ${c.bowler}.`,
+  (c) => `${c.bowler} sees ${c.batter} take two runs on ball ${c.notation}.`,
+  (c) => `Productive delivery for ${c.batter} brings 2 runs off ${c.bowler}.`,
+  (c) => `Two more to ${c.scoreStr} as ${c.batter} faces ${c.bowler} in over ${c.over}.`,
+  (c) => `${c.batter} claims a pair of runs off ${c.bowler} at ${c.oversStr} ov.`,
+  (c) => `A solid two for ${c.batter}; ${c.bowler} concedes 2, total ${c.scoreStr}.`,
+  (c) => `${c.batter} adds 2 against ${c.bowler}, run rate ${c.runRateStr}.`,
+  (c) => `Two runs scored on ${c.notation} by ${c.batter} off ${c.bowler}.`,
+  (c) => `${c.batter} moves the score to ${c.scoreStr} with a couple off ${c.bowler}.`,
+  (c) => `Two runs off ${c.bowler} on ${c.notation}; ${c.oversStr} overs completed.`,
+  (c) => `2 runs added in over ${c.over} as ${c.batter} takes on ${c.bowler}.`,
+];
+
+export const DOUBLE_TEMPLATES: CommentaryTemplate[] = LINES.map((render, idx) => ({
+  id: `double_${idx + 1}`,
+  category: 'double',
+  render,
+}));

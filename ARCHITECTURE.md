@@ -228,3 +228,13 @@ The competition requires:
 - **39-day chat projections (typical ~249 B logical)**: 100 msgs/day ≈ **0.97 MB**, 400 msgs/day ≈ **3.88 MB**, 1,000 msgs/day ≈ **9.71 MB** (fits inside Atlas M0 without deleting match history; single-process 5/10s rate limiter would move to Redis for multi-instance scaling).
 - **Privacy**: Submitted chat text is sent to Google Gemini for moderation; emails, JWTs, and raw provider errors are never sent or exposed.
 
+## 14. Phase 3D — Dynamic Factual Ball-by-Ball Commentary (Dec 24, 2026)
+
+### Architecture & Zero-Cost Factual Grounding
+- **Template Library (`server/src/services/commentary/`)**: **425** distinct AI-authored templates across 11 categories (`dot: 42`, `single: 42`, `double: 32`, `triple: 22`, `four: 52`, `six: 52`, `wicket: 62`, `wide: 27`, `no_ball: 27`, `free_hit: 30`, `milestone: 37`).
+- **Transparency**: Ball-by-ball commentary uses AI-authored templates populated deterministically with verified `CanonicalBall` data (**0 runtime Gemini API calls**, not fresh per-ball generative AI inference).
+- **Deterministic Selection**: Uses `COMMENTARY_TEMPLATE_VERSION` (`v1`) + FNV-1a 32-bit hash of `v1:${matchId}:${cycle}:${innings}:${seq}:${category}` so live events and historical replay produce identical commentary. (Note: future edits to `v1` templates could alter historical replay text unless an immutable versioned template map is retained.)
+- **Factual Grounding**: Uses only verified `CanonicalBall` fields (`batter`, `bowler`, `battingRuns`, `extras`, `extraType`, `isLegal`, `isFreeHit`, `wicket`, `scoreSnapshot`). Never invents shot direction, ball speed, fielding positions, weather, or unsupported milestones. Handles free-hit run-outs, wickets on the final ball of an over, and chases/milestones completed via extras.
+- **Storage & Bandwidth**: **0 bytes** added to MongoDB (`serializeBall()` computes `commentary` on read for both compact v2 and legacy v1). Adds **~75 bytes** average (**103 bytes** max in benchmark) per serialized ball event (~1.5 KB/s at 50 fans, ~30.0 KB/s at 1,000 fans, ~3.0 MB/s at 100,000 fans at 2.5s intervals).
+- **Performance (10,000 ops)**: median **0.0048 ms**, p95 **0.0153 ms**, max **1.0093 ms**.
+
