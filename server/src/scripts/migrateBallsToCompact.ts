@@ -1,9 +1,9 @@
-import dotenv from 'dotenv';
 import mongoose from 'mongoose';
+import { loadServerDotenv } from '../config/loadEnv.js';
 import { Ball } from '../models/Ball.js';
 import { serializeBall, toCompactBallDoc } from '../services/matchSerializer.js';
 
-dotenv.config();
+loadServerDotenv();
 
 async function migrateBallsToCompact(): Promise<void> {
   const execute = process.argv.includes('--execute');

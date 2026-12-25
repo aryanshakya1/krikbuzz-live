@@ -15,7 +15,8 @@
     "migrate:balls": "tsx src/scripts/migrateBallsToCompact.ts",
     "smoke:ai": "tsx src/scripts/aiSmokeTest.ts",
     "smoke:ask": "tsx src/scripts/askSmokeTest.ts",
-    "smoke:summary": "tsx src/scripts/summarySmokeTest.ts"
+    "smoke:summary": "tsx src/scripts/summarySmokeTest.ts",
+    "smoke:prod": "tsx src/scripts/prodSmokeTest.ts"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",

@@ -297,4 +297,26 @@ The competition requires:
   - High total activity (all collections): `~510.51 MiB`
   - **Important Capacity Note**: `Ball`-only headroom (`~159.80 MiB` under `512 MiB`) is **not** equivalent to total database headroom; under High activity (`~510.51 MiB`), total projected logical storage approaches MongoDB Atlas M0's `512 MiB` (`536,870,912 B`) limit due to `Prediction`, `ChatMessage`, `User`, `Match`, `InningsSummary`, and quota collections.
 
+---
+
+## 18. Phase 4B — Single-Origin Production Configuration & Node.js 24 LTS (Dec 25, 2026)
+
+### Node.js Runtime & Build Alignment
+- **Selected Runtime**: Node.js **24 LTS** (`engines.node: ">=24.0.0 <25.0.0"`, `.node-version: 24`, GitHub Actions `node-version: '24'`, `render.yaml` `runtime: node`), matching the verified `v24.14.0` runtime and all installed dependencies (`mongoose@9.13.6`, `zod@4.6.7`, `vite@5.4.21`, `express@4.21.2`, `@google/genai@3.12.0`, `ws@8.23.4`).
+- **Root Production Commands**: `npm ci`, `npm run build` (`tsc -p tsconfig.json` -> `server/dist/index.js` + `vite build` -> `client/dist`), and `npm start` (`node server/dist/index.js`). `server/src/config/loadEnv.ts` resolves `server/.env` via `import.meta.url` (`override: false`) so `npm start` from the repository root loads `server/.env` locally while preserving Render platform environment variables and operating cleanly when no `.env` file exists.
+
+### Single-Origin Express + SPA + WebSocket Serving (`server/src/app.ts`, `server/src/index.ts`)
+- **Static Path Resolution**: Uses `import.meta.url` (`path.resolve(__dirname, '../../client/dist')`), independent of `process.cwd()`. `assertClientBuildExists()` fails startup cleanly in `NODE_ENV=production` if `client/dist/index.html` is missing.
+- **Route Isolation & Cache Policy**:
+  1. `/api/health` (`{"status":"ok"}`), `/api/status`, `/api/auth`, `/api/matches` are mounted first, followed immediately by `/api` `notFoundHandler` so unknown `/api/*` paths always return JSON `404`.
+  2. `express.static` serves `/assets/*` (hashed Vite bundles) with `Cache-Control: public, max-age=31536000, immutable` and `index.html` with `Cache-Control: no-cache, must-revalidate`.
+  3. Missing static assets (`/assets/*` or file extensions) return `404`, never `index.html`.
+  4. `GET`/`HEAD` navigation routes (excluding `/ws`) fall back to `client/dist/index.html` for React Router.
+- **Same-Origin Client**: `client/src/services/api.ts` uses relative `/api` paths when `VITE_API_BASE_URL` is unset; `client/src/services/websocket.ts` derives `ws://` / `wss://` from `window.location` (`/ws?matchId=...&since=...`).
+- **Security & Shutdown**:
+  - `app.set('trust proxy', 1)` in production for single-hop Render reverse-proxy IP accuracy without trusting arbitrary `X-Forwarded-For` chains.
+  - Helmet CSP sets `connect-src 'self'` plus exact `ws://`/`wss://` origins derived from `CLIENT_ORIGIN` (no wildcard `ws:`/`wss:`), and disables `upgrade-insecure-requests` only when `CLIENT_ORIGIN` is exclusively `http://`.
+  - Production startup binds `0.0.0.0:$PORT`, requires `MONGODB_URI`, initializes/recovers match state before starting the single `MatchSimulator` (`2500 ms`), and optionally runs `bootstrapAdminOnStartup()` only when `ADMIN_BOOTSTRAP_ON_STARTUP=true` (disabled by default; refuses to promote existing non-admin accounts and never overwrites existing admin passwords on restart).
+  - `SIGINT`/`SIGTERM` shutdown is guarded against re-entry with a `10,000 ms` bounded timeout: calls `server.close()` first to stop accepting new HTTP/WS connections -> stops simulator ticks (`await matchSimulator.stop()`) -> closes `WebSocketHub` -> closes idle sockets and awaits `server.close()` -> disconnects MongoDB -> clears timeout.
+
 

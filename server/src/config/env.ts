@@ -1,7 +1,7 @@
-import dotenv from 'dotenv';
 import { z } from 'zod';
+import { loadServerDotenv } from './loadEnv.js';
 
-dotenv.config();
+loadServerDotenv();
 
 export const MAX_COMPETITION_SIMULATOR_INTERVAL_MS = 3000;
 export const MIN_SIMULATOR_INTERVAL_MS = 500;
@@ -63,6 +63,10 @@ export const envSchema = z.object({
   SUMMARY_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(300000).default(60000),
   SUMMARY_USER_DAILY_LIMIT: z.coerce.number().int().min(1).max(100).default(5),
   SUMMARY_OVERALL_DEADLINE_MS: z.coerce.number().int().min(500).max(60000).default(8000),
+  ADMIN_BOOTSTRAP_ON_STARTUP: z.string().optional().default('false'),
+  ADMIN_NAME: z.string().optional().default('Match Admin'),
+  ADMIN_EMAIL: z.string().optional().default(''),
+  ADMIN_PASSWORD: z.string().optional().default(''),
 });
 
 export function parseEnv(rawEnv: Record<string, string | undefined>) {
@@ -105,6 +109,10 @@ export function parseEnv(rawEnv: Record<string, string | undefined>) {
     GEMINI_DECISIONS_API_ENABLED:
       raw.GEMINI_DECISIONS_API_ENABLED.trim().toLowerCase() === 'true',
     GEMINI_API_KEY: raw.GEMINI_API_KEY.trim(),
+    ADMIN_BOOTSTRAP_ON_STARTUP:
+      raw.ADMIN_BOOTSTRAP_ON_STARTUP.trim().toLowerCase() === 'true',
+    ADMIN_NAME: raw.ADMIN_NAME.trim() || 'Match Admin',
+    ADMIN_EMAIL: raw.ADMIN_EMAIL.trim().toLowerCase(),
   };
 }
 

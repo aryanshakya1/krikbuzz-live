@@ -28,9 +28,9 @@ Krikbuzz Live is a real-time, AI-powered cricket match centre built with the MER
 ## Local Setup
 
 ### Prerequisites
-- Node.js >= 20
+- Node.js 24 LTS (`>=24.0.0 <25.0.0`, pinned in `.node-version`)
 - npm >= 10
-- Optional: MongoDB Atlas connection string (server starts cleanly without it during Day 0)
+- Optional: MongoDB Atlas connection string (required in `NODE_ENV=production`)
 
 ### 1. Install dependencies
 ```bash
@@ -76,6 +76,33 @@ npm run lint
 npm run typecheck
 npm run build
 ```
+
+## Production Build & Single-Origin Deployment (Render + MongoDB Atlas M0)
+
+Express serves the compiled React frontend (`client/dist`), `/api/*`, and `/ws` from a single origin on `0.0.0.0:$PORT`:
+
+```bash
+npm ci
+npm run build
+npm start   # runs: node server/dist/index.js
+```
+
+### Proposed Render Web Service Settings (`render.yaml`)
+- **Service type**: Web Service (`numInstances: 1`, `plan: free`)
+- **Branch**: `main`
+- **Runtime**: Node.js (`24`, via `.node-version`)
+- **Build command**: `npm ci && npm run build`
+- **Start command**: `npm start`
+- **Health check path**: `/api/health` (returns `{"status":"ok"}`)
+
+### Admin Initialization in Production
+- Public `/api/auth/signup` always assigns `role: "fan"`.
+- Preferred: run `npm run seed:admin --workspace=server` with `MONGODB_URI`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`.
+- Free-tier fallback (no interactive shell): set `ADMIN_BOOTSTRAP_ON_STARTUP=true` temporarily alongside `ADMIN_EMAIL` / `ADMIN_PASSWORD`, restart once, then set `ADMIN_BOOTSTRAP_ON_STARTUP=false` again. Passwords are never logged.
+
+### Free-Tier Operational Limitations
+- Render Free Web Services sleep after ~15 minutes of inactivity and may restart periodically; cold starts pause the simulator until woken.
+- MongoDB Atlas M0 (`512 MiB` logical limit) approaches capacity under High activity (`~510.51 MiB` over 39 days at `2500 ms`) and requires post-deployment storage monitoring.
 
 ## Documentation
 

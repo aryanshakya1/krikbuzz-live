@@ -1,9 +1,8 @@
-import bcrypt from 'bcryptjs';
-import dotenv from 'dotenv';
 import mongoose from 'mongoose';
-import { User } from '../models/User.js';
+import { loadServerDotenv } from '../config/loadEnv.js';
+import { upsertAdminUser } from '../services/adminBootstrap.service.js';
 
-dotenv.config();
+loadServerDotenv();
 
 async function seedAdmin(): Promise<void> {
   const mongoUri = process.env.MONGODB_URI?.trim();
@@ -22,27 +21,16 @@ async function seedAdmin(): Promise<void> {
   }
 
   await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 5000 });
-
-  const passwordHash = await bcrypt.hash(password, 10);
-  const admin = await User.findOneAndUpdate(
-    { email },
-    {
-      $set: {
-        name,
-        email,
-        passwordHash,
-        role: 'admin',
-      },
-    },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
-  );
-
+  const admin = await upsertAdminUser({ name, email, password });
   console.log(`Admin user ready: ${admin.email} (role=${admin.role})`);
   await mongoose.disconnect();
 }
 
 seedAdmin().catch(async (error) => {
-  console.error('Failed to seed admin user:', error);
+  console.error(
+    'Failed to seed admin user:',
+    error instanceof Error ? error.message : String(error),
+  );
   await mongoose.disconnect();
   process.exit(1);
 });
