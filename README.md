@@ -104,6 +104,10 @@ npm start   # runs: node server/dist/index.js
 - Render Free Web Services sleep after ~15 minutes of inactivity and may restart periodically; cold starts pause the simulator until woken.
 - MongoDB Atlas M0 (`512 MiB` logical limit) approaches capacity under High activity (`~510.51 MiB` over 39 days at `2500 ms`) and requires post-deployment storage monitoring.
 
+## Voice-Based Ask the Match (Bonus Feature)
+- Authenticated fans can click the microphone button in **Ask the Match** to dictate a question using native browser `SpeechRecognition` / `webkitSpeechRecognition` (`en-IN` default, `15 s` max session, `500`-char limit) and optionally listen to verified answers via `window.speechSynthesis`.
+- **Privacy & Safety**: Microphone access is strictly user-initiated; transcripts populate the editable input and **never auto-submit**; raw audio is never recorded or sent to the backend. Browser speech recognition may use the browser vendor's online speech service, and unsupported browsers retain full typed-question support. Submitted voice transcripts follow the exact same authentication, rate limits, daily budgets, and Gemini quotas as typed questions.
+
 ## Documentation
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — System design, data model, replay & scaling strategy, deployment feasibility

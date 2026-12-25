@@ -319,4 +319,13 @@ The competition requires:
   - Production startup binds `0.0.0.0:$PORT`, requires `MONGODB_URI`, initializes/recovers match state before starting the single `MatchSimulator` (`2500 ms`), and optionally runs `bootstrapAdminOnStartup()` only when `ADMIN_BOOTSTRAP_ON_STARTUP=true` (disabled by default; refuses to promote existing non-admin accounts and never overwrites existing admin passwords on restart).
   - `SIGINT`/`SIGTERM` shutdown is guarded against re-entry with a `10,000 ms` bounded timeout: calls `server.close()` first to stop accepting new HTTP/WS connections -> stops simulator ticks (`await matchSimulator.stop()`) -> closes `WebSocketHub` -> closes idle sockets and awaits `server.close()` -> disconnects MongoDB -> clears timeout.
 
+---
+
+## 19. Phase 4C — Voice-Based Ask the Match (Dec 25, 2026)
+
+- **Browser-Native Speech Input (`client/src/hooks/useSpeechRecognition.ts`)**: Feature-detects `window.SpeechRecognition` and `window.webkitSpeechRecognition` with strict TypeScript interfaces. Enforces explicit user activation, `en-IN` default language, `15,000 ms` bounded sessions, `500`-char truncation, monotonic `sessionIdRef` stale-callback protection, duplicate-session prevention, React StrictMode unmount cleanup, and automatic abort on logout or match/cycle change.
+- **Optional Read-Aloud (`client/src/hooks/useSpeechSynthesis.ts`)**: Feature-detects `window.speechSynthesis` and `SpeechSynthesisUtterance`, prefers `en-IN` (or `en`) voices, cancels overlapping playback before speaking, never auto-plays, and cleans up on unmount/logout/cycle change.
+- **Zero Added Backend/API Cost**: Reuses `POST /api/matches/:id/ask` with zero new backend endpoints, zero new npm dependencies, zero extra Gemini keys/calls for speech, and zero audio/transcript persistence. Helmet CSP and server headers require no relaxation (`microphone` is not blocked; works on `localhost` and HTTPS).
+
+
 
