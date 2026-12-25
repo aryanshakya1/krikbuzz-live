@@ -288,4 +288,107 @@ describe('PredictionPanel and LeaderboardPanel', () => {
     expect(await screen.findByText('Target: Innings 1 · Over 3')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /6–10/i })).toHaveAttribute('aria-checked', 'false');
   });
+
+  it('displays and submits upcoming Innings 2 Over 1 during innings_break and Cycle 2 Over 1 during completed', async () => {
+    localStorage.setItem('krikbuzz_auth_token', 'test-jwt');
+    let phase: 'innings_break' | 'completed' = 'innings_break';
+    const submittedPayloads: Array<{ innings: number; over: number; bucket: string }> = [];
+
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.endsWith('/api/auth/me')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              user: { id: 'u1', name: 'Aarav', email: 'aarav@example.com', role: 'fan' },
+            }),
+        });
+      }
+      if (url.endsWith('/api/matches/demo/predictions') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { innings: number; over: number; bucket: string };
+        submittedPayloads.push(body);
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              prediction: {
+                id: 'p-next',
+                matchId: 'demo',
+                cycle: phase === 'completed' ? 2 : 1,
+                innings: body.innings,
+                over: body.over,
+                bucket: body.bucket,
+                status: 'pending',
+                actualRuns: null,
+                actualBucket: null,
+                points: 0,
+                settledAt: null,
+                createdAt: new Date().toISOString(),
+              },
+            }),
+        });
+      }
+      if (url.endsWith('/api/matches/demo/predictions/me')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              cycle: 1,
+              eligibleCycle: phase === 'completed' ? 2 : 1,
+              eligibleInnings: phase === 'completed' ? 1 : 2,
+              eligibleOver: 1,
+              currentOver: 20,
+              currentOverStarted: true,
+              predictions: [],
+            }),
+        });
+      }
+      return Promise.reject(new Error(`Unhandled URL: ${url}`));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { rerender } = render(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(
+            AuthProvider,
+            null,
+            createElement(PredictionPanel, { match: makeMatch({ status: 'innings_break', currentInnings: 1 }) }),
+          ),
+        ),
+      ),
+    );
+
+    expect(await screen.findByText('Upcoming Innings 2 · Over 1')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /6–10/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Lock Prediction for Over 1/i }));
+    await vi.waitFor(() => {
+      expect(submittedPayloads).toEqual([{ innings: 2, over: 1, bucket: '6-10' }]);
+    });
+
+    phase = 'completed';
+    await queryClient.invalidateQueries({ queryKey: ['my-predictions', 'demo'] });
+    rerender(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(
+            AuthProvider,
+            null,
+            createElement(PredictionPanel, { match: makeMatch({ status: 'completed', currentInnings: 2 }) }),
+          ),
+        ),
+      ),
+    );
+
+    expect(await screen.findByText('Upcoming Cycle 2 · Innings 1 · Over 1')).toBeInTheDocument();
+  });
 });

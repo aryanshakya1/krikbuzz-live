@@ -696,23 +696,32 @@ describe('Phase 3E — Grounded Ask the Match AI Assistant', () => {
     ).toBe(false);
 
     // Overall request deadline: slow AI aborts cleanly, does not invoke fallback, cleans cache, returns deterministic fallback
+    const baseNow = Date.now() + 5000;
+    let currentNow = baseNow;
+    let triggerDeadline: ((err: Error) => void) | null = null;
+    let released = false;
+    let releaseProvider!: () => void;
+
     const slowClient = createMockGemini({
       generateContent: vi.fn(
         () =>
           new Promise((resolve) => {
-            setTimeout(
-              () =>
-                resolve({
-                  text: JSON.stringify({
-                    supported: true,
-                    answerStyle: 'concise',
-                    selectedFactIds: ['score', 'overs', 'run_rate'],
-                    refusalCode: null,
-                  }),
-                  usage: null,
+            releaseProvider = () =>
+              resolve({
+                text: JSON.stringify({
+                  supported: true,
+                  answerStyle: 'concise',
+                  selectedFactIds: ['score', 'overs', 'run_rate'],
+                  refusalCode: null,
                 }),
-              250,
-            );
+                usage: null,
+              });
+            // Trigger deadline deterministically only after Stage 1 reaches the provider,
+            // eliminating wall-clock races against parallel DB/quota prep.
+            currentNow = baseNow + 100;
+            queueMicrotask(() => {
+              triggerDeadline?.(new Error('ASK_DEADLINE_EXCEEDED'));
+            });
           }),
       ),
     });
@@ -728,6 +737,22 @@ describe('Phase 3E — Grounded Ask the Match AI Assistant', () => {
         client: slowClient,
       }),
       overallDeadlineMs: 40,
+      nowFn: () => currentNow,
+      deadlineFactory: () => {
+        const promise = new Promise<never>((_, reject) => {
+          triggerDeadline = reject;
+        });
+        return {
+          promise,
+          cancel: () => {
+            triggerDeadline = null;
+            if (!released) {
+              released = true;
+              releaseProvider?.();
+            }
+          },
+        };
+      },
     });
 
     const timedOutRes = await deadlineService.askQuestion({

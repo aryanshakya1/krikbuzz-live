@@ -77,17 +77,61 @@ export function formatPrediction(doc: IPrediction | (Omit<IPrediction, 'save'> &
   };
 }
 
+export interface EligiblePredictionWindow {
+  eligibleCycle: number | null;
+  eligibleInnings: (1 | 2) | null;
+  eligibleOver: number | null;
+  currentOver: number;
+  currentOverStarted: boolean;
+}
+
 /**
- * Determines the single eligible upcoming over for a live match.
- * Checks Ball.exists() so wides and no-balls as the first delivery of an over
- * lock that over immediately, even when legalBalls % 6 === 0.
+ * Determines the single eligible upcoming over for a match.
+ * - While 'live': current over if no delivery (including wide/no-ball) has committed in it,
+ *   otherwise currentOver + 1 (up to 20).
+ * - While 'innings_break': Over 1 of Innings 2 in the current cycle.
+ * - While 'completed': Over 1 of Innings 1 in the next match cycle (cycle + 1).
  */
 export async function getEligibleUpcomingOver(
   match: Pick<IMatch, 'matchId' | 'cycle' | 'currentInnings' | 'legalBalls' | 'status'>,
-): Promise<{ eligibleOver: number | null; currentOver: number; currentOverStarted: boolean }> {
+): Promise<EligiblePredictionWindow> {
   const currentOver = Math.min(20, Math.floor(match.legalBalls / 6) + 1);
-  if (match.status !== 'live') {
-    return { eligibleOver: null, currentOver, currentOverStarted: true };
+
+  if (match.status === 'innings_break') {
+    const nextInningsOverStarted = Boolean(
+      await Ball.exists({
+        matchId: match.matchId,
+        cycle: match.cycle,
+        innings: 2,
+        over: 1,
+      }),
+    );
+    return {
+      eligibleCycle: nextInningsOverStarted ? null : match.cycle,
+      eligibleInnings: nextInningsOverStarted ? null : 2,
+      eligibleOver: nextInningsOverStarted ? null : 1,
+      currentOver,
+      currentOverStarted: true,
+    };
+  }
+
+  if (match.status === 'completed') {
+    const nextCycle = match.cycle + 1;
+    const nextCycleOverStarted = Boolean(
+      await Ball.exists({
+        matchId: match.matchId,
+        cycle: nextCycle,
+        innings: 1,
+        over: 1,
+      }),
+    );
+    return {
+      eligibleCycle: nextCycleOverStarted ? null : nextCycle,
+      eligibleInnings: nextCycleOverStarted ? null : 1,
+      eligibleOver: nextCycleOverStarted ? null : 1,
+      currentOver,
+      currentOverStarted: true,
+    };
   }
 
   const currentOverStarted = Boolean(
@@ -100,11 +144,19 @@ export async function getEligibleUpcomingOver(
   );
 
   if (!currentOverStarted) {
-    return { eligibleOver: currentOver, currentOver, currentOverStarted: false };
+    return {
+      eligibleCycle: match.cycle,
+      eligibleInnings: match.currentInnings,
+      eligibleOver: currentOver,
+      currentOver,
+      currentOverStarted: false,
+    };
   }
 
   const nextOver = currentOver + 1;
   return {
+    eligibleCycle: nextOver <= 20 ? match.cycle : null,
+    eligibleInnings: nextOver <= 20 ? match.currentInnings : null,
     eligibleOver: nextOver <= 20 ? nextOver : null,
     currentOver,
     currentOverStarted: true,
@@ -114,7 +166,7 @@ export async function getEligibleUpcomingOver(
 /**
  * Validates and persists a fan prediction for an eligible upcoming over.
  * Must be executed inside MatchSimulator.runWithMatchLock(matchId, ...) to guarantee
- * strict ordering against concurrent simulator deliveries.
+ * strict ordering against concurrent simulator deliveries and phase transitions.
  */
 export async function submitPrediction(input: {
   matchId: string;
@@ -128,39 +180,50 @@ export async function submitPrediction(input: {
     throw new HttpError(404, `Match "${input.matchId}" not found`);
   }
 
-  if (match.status !== 'live') {
-    throw new HttpError(409, 'Predictions are closed while the match is not live');
+  const { eligibleCycle, eligibleInnings, eligibleOver, currentOver, currentOverStarted } =
+    await getEligibleUpcomingOver(match);
+
+  if (eligibleCycle === null || eligibleInnings === null || eligibleOver === null) {
+    throw new HttpError(409, 'No upcoming overs remain in the current innings');
   }
 
-  if (input.innings !== match.currentInnings) {
+  if (input.innings !== eligibleInnings) {
+    if (match.status === 'innings_break') {
+      throw new HttpError(
+        409,
+        'Predictions are currently open only for upcoming Innings 2, Over 1',
+      );
+    }
+    if (match.status === 'completed') {
+      throw new HttpError(
+        409,
+        `Predictions are currently open only for upcoming Cycle ${eligibleCycle} Innings 1, Over 1`,
+      );
+    }
     throw new HttpError(
       409,
-      `Predictions are only open for current innings (${match.currentInnings})`,
+      `Predictions are only open for current innings (${eligibleInnings})`,
     );
   }
 
-  const { eligibleOver, currentOver, currentOverStarted } = await getEligibleUpcomingOver(match);
-
-  if (input.over < currentOver || (input.over === currentOver && currentOverStarted)) {
+  if (
+    match.status === 'live' &&
+    (input.over < currentOver || (input.over === currentOver && currentOverStarted))
+  ) {
     throw new HttpError(409, `Over ${input.over} is already locked or completed`);
   }
 
-  if (eligibleOver === null || input.over !== eligibleOver) {
-    throw new HttpError(
-      409,
-      eligibleOver === null
-        ? 'No upcoming overs remain in the current innings'
-        : `Predictions are only open for upcoming over ${eligibleOver}`,
-    );
+  if (input.over !== eligibleOver) {
+    throw new HttpError(409, `Predictions are only open for upcoming over ${eligibleOver}`);
   }
 
   try {
     const created = await Prediction.create({
       userId: new Types.ObjectId(input.userId),
       matchId: input.matchId,
-      cycle: match.cycle,
-      innings: input.innings,
-      over: input.over,
+      cycle: eligibleCycle,
+      innings: eligibleInnings,
+      over: eligibleOver,
       bucket: input.bucket,
       status: 'pending',
     });
@@ -175,7 +238,7 @@ export async function submitPrediction(input: {
     ) {
       throw new HttpError(
         409,
-        `You have already submitted a prediction for Innings ${input.innings}, Over ${input.over}`,
+        `You have already submitted a prediction for Innings ${eligibleInnings}, Over ${eligibleOver}`,
       );
     }
     throw error;
@@ -427,6 +490,8 @@ export async function getLeaderboard(matchId: string, limit = 50): Promise<Leade
 
 export async function getUserPredictions(matchId: string, userId: string): Promise<{
   cycle: number;
+  eligibleCycle: number | null;
+  eligibleInnings: (1 | 2) | null;
   eligibleOver: number | null;
   currentOver: number;
   currentOverStarted: boolean;
@@ -438,12 +503,17 @@ export async function getUserPredictions(matchId: string, userId: string): Promi
   }
 
   const eligibility = await getEligibleUpcomingOver(match);
+  const cyclesToQuery =
+    eligibility.eligibleCycle !== null && eligibility.eligibleCycle !== match.cycle
+      ? [match.cycle, eligibility.eligibleCycle]
+      : [match.cycle];
+
   const docs = await Prediction.find({
     matchId,
     userId: new Types.ObjectId(userId),
-    cycle: match.cycle,
+    cycle: { $in: cyclesToQuery },
   })
-    .sort({ innings: -1, over: -1 })
+    .sort({ cycle: -1, innings: -1, over: -1 })
     .limit(50)
     .lean();
 

@@ -33,6 +33,31 @@ import { logger } from '../utils/logger.js';
 
 export const DEFAULT_MATCH_ID = 'demo';
 export const DEFAULT_TICK_INTERVAL_MS = env.SIMULATOR_INTERVAL_MS;
+export const SAFE_MIN_DELAY_MS = 50;
+const MAX_CADENCE_SAMPLES = 500;
+const MAX_PHASE_TRANSITIONS_PER_TICK = 2;
+
+export interface SimulatorCadenceDiagnostics {
+  targetIntervalMs: number;
+  sampleCount: number;
+  lastDeliveryGapMs: number | null;
+  medianDeliveryGapMs: number | null;
+  p95DeliveryGapMs: number | null;
+  maxDeliveryGapMs: number | null;
+  gapsExceeding3000Ms: number;
+  lastProcessingDurationMs: number | null;
+  medianProcessingDurationMs: number | null;
+  maxProcessingDurationMs: number | null;
+  lastInningsTransitionDurationMs: number | null;
+  lastCycleTransitionDurationMs: number | null;
+  overrunCount: number;
+}
+
+function computePercentile(sortedValues: number[], percentile: number): number | null {
+  if (sortedValues.length === 0) return null;
+  const idx = Math.min(sortedValues.length - 1, Math.floor(sortedValues.length * percentile));
+  return sortedValues[idx] ?? null;
+}
 
 export interface CommittedBallEvent extends CanonicalBall {
   committedAt: number;
@@ -97,10 +122,50 @@ export class MatchSimulator {
   private running = false;
   private rng: () => number;
   private intervalMs: number;
+  private readonly nowFn: () => number;
 
-  constructor(options?: { intervalMs?: number; rng?: () => number }) {
+  // Bounded in-memory cadence diagnostics
+  private readonly deliveryGapsMs: number[] = [];
+  private readonly processingDurationsMs: number[] = [];
+  private lastCommittedAtMonotonicMs: number | null = null;
+  private lastDeliveryGapMs: number | null = null;
+  private gapsExceeding3000Ms = 0;
+  private lastProcessingDurationMs: number | null = null;
+  private lastInningsTransitionDurationMs: number | null = null;
+  private lastCycleTransitionDurationMs: number | null = null;
+  private overrunCount = 0;
+
+  constructor(options?: { intervalMs?: number; rng?: () => number; nowFn?: () => number }) {
     this.intervalMs = options?.intervalMs ?? DEFAULT_TICK_INTERVAL_MS;
     this.rng = options?.rng ?? Math.random;
+    this.nowFn = options?.nowFn ?? (() => performance.now());
+  }
+
+  public getCadenceDiagnostics(): SimulatorCadenceDiagnostics {
+    const sortedGaps = [...this.deliveryGapsMs].sort((a, b) => a - b);
+    const sortedProc = [...this.processingDurationsMs].sort((a, b) => a - b);
+    return {
+      targetIntervalMs: this.intervalMs,
+      sampleCount: this.deliveryGapsMs.length,
+      lastDeliveryGapMs: this.lastDeliveryGapMs,
+      medianDeliveryGapMs: computePercentile(sortedGaps, 0.5),
+      p95DeliveryGapMs: computePercentile(sortedGaps, 0.95),
+      maxDeliveryGapMs: sortedGaps.length > 0 ? sortedGaps[sortedGaps.length - 1]! : null,
+      gapsExceeding3000Ms: this.gapsExceeding3000Ms,
+      lastProcessingDurationMs: this.lastProcessingDurationMs,
+      medianProcessingDurationMs: computePercentile(sortedProc, 0.5),
+      maxProcessingDurationMs: sortedProc.length > 0 ? sortedProc[sortedProc.length - 1]! : null,
+      lastInningsTransitionDurationMs: this.lastInningsTransitionDurationMs,
+      lastCycleTransitionDurationMs: this.lastCycleTransitionDurationMs,
+      overrunCount: this.overrunCount,
+    };
+  }
+
+  private pushSample(target: number[], value: number): void {
+    target.push(value);
+    if (target.length > MAX_CADENCE_SAMPLES) {
+      target.shift();
+    }
   }
 
   /**
@@ -227,7 +292,15 @@ export class MatchSimulator {
     matchId = DEFAULT_MATCH_ID,
     forcedDelivery?: DeliveryInput,
   ): Promise<CommittedTickResult> {
-    return this.runWithMatchLock(matchId, () => this.executeStep(matchId, forcedDelivery));
+    return this.runWithMatchLock(matchId, () => this.executeStep(matchId, forcedDelivery, false));
+  }
+
+  /**
+   * Executes one automatic simulator tick: advances any completed phase (innings break / match completed)
+   * and immediately produces the next eligible delivery in the same serialized lock turn.
+   */
+  public async runAutomaticTick(matchId = DEFAULT_MATCH_ID): Promise<CommittedTickResult> {
+    return this.runWithMatchLock(matchId, () => this.executeStep(matchId, undefined, true));
   }
 
   private async persistBallAndMatch(
@@ -326,26 +399,57 @@ export class MatchSimulator {
   private async executeStep(
     matchId: string,
     forcedDelivery?: DeliveryInput,
+    autoAdvanceAndDeliver = false,
   ): Promise<CommittedTickResult> {
     const matchDoc = await this.ensureMatchInitialized(matchId);
     let state = matchDocToEngineState(matchDoc);
 
     if (state.status !== 'live') {
-      const advanced = advanceMatchPhase(state);
-      const updated = await Match.findOneAndUpdate(
-        { matchId },
-        { $set: advanced },
-        { new: true },
-      );
-      if (!updated) {
-        throw new Error(`Match "${matchId}" disappeared during phase transition`);
-      }
+      if (!autoAdvanceAndDeliver) {
+        const advanced = advanceMatchPhase(state);
+        const updated = await Match.findOneAndUpdate(
+          { matchId },
+          { $set: advanced },
+          { new: true },
+        );
+        if (!updated) {
+          throw new Error(`Match "${matchId}" disappeared during phase transition`);
+        }
 
-      if (!forcedDelivery) {
-        this.emitter.emit('phase', formatMatchResponse(updated));
-        return { match: updated, ball: null, phaseTransitioned: true };
+        if (!forcedDelivery) {
+          this.emitter.emit('phase', formatMatchResponse(updated));
+          return { match: updated, ball: null, phaseTransitioned: true };
+        }
+        state = matchDocToEngineState(updated);
+      } else {
+        let lastUpdated: IMatch | null = null;
+        for (let step = 0; step < MAX_PHASE_TRANSITIONS_PER_TICK && state.status !== 'live'; step += 1) {
+          const previousStatus = state.status;
+          const t0 = this.nowFn();
+          const advanced = advanceMatchPhase(state);
+          const updated = await Match.findOneAndUpdate(
+            { matchId },
+            { $set: advanced },
+            { new: true },
+          );
+          if (!updated) {
+            throw new Error(`Match "${matchId}" disappeared during phase transition`);
+          }
+          const durationMs = Number(Math.max(0, this.nowFn() - t0).toFixed(2));
+          if (previousStatus === 'innings_break') {
+            this.lastInningsTransitionDurationMs = durationMs;
+          } else if (previousStatus === 'completed') {
+            this.lastCycleTransitionDurationMs = durationMs;
+          }
+          lastUpdated = updated;
+          this.emitter.emit('phase', formatMatchResponse(updated));
+          state = matchDocToEngineState(updated);
+        }
+
+        if (state.status !== 'live' && lastUpdated) {
+          return { match: lastUpdated, ball: null, phaseTransitioned: true };
+        }
       }
-      state = matchDocToEngineState(updated);
     }
 
     const currentOver = Math.floor(state.legalBalls / 6) + 1;
@@ -366,6 +470,17 @@ export class MatchSimulator {
     );
 
     // Publish only after MongoDB persistence succeeds.
+    const commitMonotonicMs = this.nowFn();
+    if (this.lastCommittedAtMonotonicMs !== null) {
+      const gapMs = Number(Math.max(0, commitMonotonicMs - this.lastCommittedAtMonotonicMs).toFixed(2));
+      this.lastDeliveryGapMs = gapMs;
+      this.pushSample(this.deliveryGapsMs, gapMs);
+      if (gapMs > 3000) {
+        this.gapsExceeding3000Ms += 1;
+      }
+    }
+    this.lastCommittedAtMonotonicMs = commitMonotonicMs;
+
     const committedEvent: CommittedBallEvent = {
       ...serializeBall(persistedBall),
       committedAt: Date.now(),
@@ -393,17 +508,23 @@ export class MatchSimulator {
     await this.ensureMatchInitialized(matchId);
     this.running = true;
     logger.info('Match simulator started', { matchId, intervalMs: this.intervalMs });
-    this.scheduleNextTick(matchId);
+    this.scheduleNextTick(matchId, this.intervalMs);
   }
 
-  private scheduleNextTick(matchId: string): void {
+  private scheduleNextTick(matchId: string, delayMs = this.intervalMs): void {
     if (!this.running) {
       return;
     }
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
 
+    const boundedDelay = Math.max(SAFE_MIN_DELAY_MS, Math.round(delayMs));
     this.timer = setTimeout(() => {
+      this.timer = null;
       void this.runTickAndReschedule(matchId);
-    }, this.intervalMs);
+    }, boundedDelay);
   }
 
   private async runTickAndReschedule(matchId: string): Promise<void> {
@@ -411,15 +532,26 @@ export class MatchSimulator {
       return;
     }
 
+    const tickStartMs = this.nowFn();
+    let nextDelay = this.intervalMs;
+
     try {
-      await this.stepMatch(matchId);
+      await this.runAutomaticTick(matchId);
+      const elapsedMs = Number(Math.max(0, this.nowFn() - tickStartMs).toFixed(2));
+      this.lastProcessingDurationMs = elapsedMs;
+      this.pushSample(this.processingDurationsMs, elapsedMs);
+      if (elapsedMs > this.intervalMs) {
+        this.overrunCount += 1;
+      }
+      nextDelay = Math.max(SAFE_MIN_DELAY_MS, this.intervalMs - elapsedMs);
     } catch (error) {
+      nextDelay = Math.max(SAFE_MIN_DELAY_MS, this.intervalMs);
       logger.error('Simulator tick failed; preserving state for retry', {
         matchId,
         error: error instanceof Error ? error.message : String(error),
       });
     } finally {
-      this.scheduleNextTick(matchId);
+      this.scheduleNextTick(matchId, nextDelay);
     }
   }
 
@@ -431,6 +563,7 @@ export class MatchSimulator {
     }
 
     await Promise.allSettled(this.inFlightByMatch.values());
+    this.lastCommittedAtMonotonicMs = null;
     logger.info('Match simulator stopped');
   }
 }

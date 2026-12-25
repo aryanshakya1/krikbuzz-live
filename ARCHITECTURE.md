@@ -266,3 +266,35 @@ The competition requires:
   - At up to `50` uncached AI generations/day over 39 days (1,950 docs), `InningsSummary` adds < **0.6 MB** logical BSON + index overhead.
 - **Competition Limitation**: Because AI enhancement is triggered on demand (to stay within the 50 RPD free-tier summary budget across ~144 simulated innings/day) rather than automatically for every simulated innings, only innings enhanced on demand (or served from persistent cache) carry `gemini_grounded` selections; all others automatically receive deterministic 3-highlight summaries.
 
+---
+
+## 17. Phase 4A — Production-Ready Simulator Cadence Correction (Dec 25, 2026)
+
+### Root Cause & Scheduling Architecture (`server/src/simulator/matchSimulator.ts`)
+- **Previous Limitation**: `MatchSimulator` scheduled `setTimeout(..., intervalMs)` in a `finally` block *after* `stepMatch()` completed, adding DB commit latency (`~26–34 ms` median, up to `~87–375 ms` p95/spike) onto every tick. Additionally, `innings_break` and `completed` transitions consumed a full extra `intervalMs` tick without emitting a delivery, causing `~5,055 ms` inter-delivery gaps at `2500 ms`.
+- **Processing-Aware Monotonic Scheduler**: `start()` now records `tickStartMs = this.nowFn()` (`performance.now()` by default) and computes `nextDelay = Math.max(SAFE_MIN_DELAY_MS, this.intervalMs - elapsedMs)` where `SAFE_MIN_DELAY_MS = 50`. Slow overruns (`elapsedMs > intervalMs`) clamp to `50 ms` without burst catch-up, while DB exceptions back off to a full `this.intervalMs` delay to prevent tight retry loops. `stop()` clears pending timers and resets `activeTimer = null` cleanly.
+- **Zero-Gap Automatic Transitions (`runAutomaticTick()`)**: Inside the serialized `runWithMatchLock()` turn, automatic ticks advance through up to `MAX_PHASE_TRANSITIONS_PER_TICK = 2` non-live phases (`completed -> cycle reset` and/or `innings_break -> live`) and immediately commit the next eligible delivery in the same turn. `stepMatch()` preserves its exact single-step contract for unit tests and `POST /api/matches/:id/simulate`.
+- **Upcoming-Phase Over 1 Prediction Eligibility (`server/src/services/prediction.service.ts`)**: Because `runAutomaticTick()` advances `innings_break` / `completed` and commits Ball 1 of the next innings/cycle in one serialized turn, `getEligibleUpcomingOver()` and `submitPrediction()` now expose Over 1 of the upcoming phase during the preceding break interval (`innings_break -> (cycle, innings: 2, over: 1)`, `completed -> (cycle + 1, innings: 1, over: 1)`). `eligibleCycle` and `eligibleInnings` are strictly server-derived (never trusting client cycle values), serialized against transitions via `runWithMatchLock()`, preserved across `reconcilePendingPredictions()`, and locked immediately on the first committed delivery (including wides and no-balls). `PredictionPanel` displays the upcoming innings/cycle target clearly.
+- **Bounded In-Memory Diagnostics**: `getCadenceDiagnostics()` tracks rolling `500`-sample committed-delivery gaps (recorded immediately after `persistBallAndMatch()` returns, before `emitter.emit('ball')`), processing durations, overruns, and transition counts purely in memory (`0` DB writes, `0` BSON overhead).
+
+### Isolated `MongoMemoryReplSet` Cadence Benchmark (Dec 25, 2026)
+- **Extended `2500 ms` Baseline (`0 ms` artificial DB delay, `52` committed-delivery gaps across `innings_break` and `completed -> cycle 2`)**:
+  - Median gap: `2508.11 ms` (diagnostics: `2508.54 ms`), p95: `2517.31 ms` (`2517.23 ms`), max: `2522.38 ms` (`2522.41 ms`), gaps > `3000 ms`: `0 / 52`.
+  - Max innings transition gap: `2522.38 ms`; max cycle transition gap: `2502.61 ms`.
+  - Processing duration: median `13.18 ms`, max `25.90 ms`; scheduler overruns: `0`.
+- **`2500 ms` Elevated DB Latency (`350 ms` artificial `Ball.create` delay, `12` gaps across `innings_break` and `completed -> cycle 2`)**:
+  - Median gap: `2500.46 ms` (diagnostics: `2504.76 ms`), p95/max: `2532.33 ms` (`2532.39 ms`), gaps > `3000 ms`: `0 / 12`.
+  - Max innings transition gap: `2531.37 ms`; max cycle transition gap: `2532.33 ms`.
+  - Processing duration: median `383.59 ms`, max `405.83 ms`; scheduler overruns: `0`.
+- **Production Recommendation**: Keep `SIMULATOR_INTERVAL_MS=2500` in production to preserve ~`470–500 ms` jitter headroom below the `3000 ms` competition ceiling (note: local `MongoMemoryReplSet` benchmarks do not guarantee production Atlas M0 / Render network latency).
+
+### 39-Day Storage Impact at `2500 ms` Cadence
+- **Delivery Count**: `39 days * 86,400 s/day / 2.5 s = 1,347,840` deliveries (`+185,909` deliveries / `+16.0%` vs `1,161,931` at `2900 ms`).
+- **Conservative Total Database Projections (`274 B`/Ball including estimated indexes)**:
+  - `Ball` collection only: `~352.20 MiB`
+  - Low total activity (all collections): `~359.34 MiB`
+  - Medium total activity (all collections): `~398.01 MiB`
+  - High total activity (all collections): `~510.51 MiB`
+  - **Important Capacity Note**: `Ball`-only headroom (`~159.80 MiB` under `512 MiB`) is **not** equivalent to total database headroom; under High activity (`~510.51 MiB`), total projected logical storage approaches MongoDB Atlas M0's `512 MiB` (`536,870,912 B`) limit due to `Prediction`, `ChatMessage`, `User`, `Match`, `InningsSummary`, and quota collections.
+
+

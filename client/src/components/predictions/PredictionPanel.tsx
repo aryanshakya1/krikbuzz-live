@@ -40,14 +40,22 @@ export function PredictionPanel({ match }: { match: MatchData }) {
   });
 
   const data = myPredictionsQuery.data;
+  const eligibleCycle = data?.eligibleCycle ?? match.cycle;
+  const eligibleInnings = data?.eligibleInnings ?? match.currentInnings;
   const eligibleOver = data?.eligibleOver ?? null;
+  const isUpcomingNextCycle = eligibleCycle > match.cycle;
+  const isUpcomingNextInnings = !isUpcomingNextCycle && eligibleInnings !== match.currentInnings;
 
   useEffect(() => {
     setSelectedBucket(null);
     setSubmitError(null);
-  }, [match.cycle, match.currentInnings, eligibleOver]);
+  }, [match.cycle, match.currentInnings, match.status, eligibleCycle, eligibleInnings, eligibleOver]);
+
   const existingForEligible = data?.predictions.find(
-    (p) => p.innings === match.currentInnings && p.over === eligibleOver,
+    (p) =>
+      p.cycle === eligibleCycle &&
+      p.innings === eligibleInnings &&
+      p.over === eligibleOver,
   );
   const recentSettled = data?.predictions.filter((p) => p.status === 'settled').slice(0, 3) ?? [];
 
@@ -110,14 +118,14 @@ export function PredictionPanel({ match }: { match: MatchData }) {
           <AlertCircle className="h-4 w-4 text-[#F43F5E] shrink-0" aria-hidden="true" />
           <span>Unable to load prediction status.</span>
         </div>
-      ) : match.status !== 'live' || eligibleOver === null ? (
+      ) : eligibleOver === null ? (
         <div className="rounded-lg border border-[#1F2937] bg-[#172033] p-3.5 flex items-center gap-2.5 text-xs text-[#94A3B8]">
           <Lock className="h-4 w-4 text-[#F59E0B] shrink-0" aria-hidden="true" />
           <span>
             {match.status === 'innings_break'
-              ? 'Predictions will open when Innings 2 begins.'
+              ? 'Innings 2 Over 1 is already locked.'
               : match.status === 'completed'
-                ? 'Match completed. Predictions open in the next match cycle.'
+                ? 'Next match cycle Over 1 is already locked.'
                 : 'No upcoming overs remaining in this innings.'}
           </span>
         </div>
@@ -126,30 +134,36 @@ export function PredictionPanel({ match }: { match: MatchData }) {
           <div className="flex items-center justify-between gap-2 text-[#10B981] font-semibold">
             <span className="inline-flex items-center gap-1.5">
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              Submitted for Inn {existingForEligible.innings} · Over {existingForEligible.over}
+              Submitted for {isUpcomingNextCycle ? `Cycle ${existingForEligible.cycle} · ` : ''}Inn {existingForEligible.innings} · Over {existingForEligible.over}
             </span>
             <span className="px-2 py-0.5 rounded bg-[#10B981]/20 tabular-nums">
               {existingForEligible.bucket} runs
             </span>
           </div>
           <p className="text-[#94A3B8]">
-            {data?.currentOver === eligibleOver && data?.currentOverStarted
-              ? `Over ${eligibleOver} is locked and in progress.`
-              : `Locks automatically on the first delivery of Over ${eligibleOver}.`}
+            {match.status !== 'live'
+              ? `Locks automatically on the first delivery of ${isUpcomingNextCycle ? `Cycle ${existingForEligible.cycle} ` : ''}Innings ${existingForEligible.innings}, Over ${existingForEligible.over}.`
+              : data?.currentOver === eligibleOver && data?.currentOverStarted
+                ? `Over ${eligibleOver} is locked and in progress.`
+                : `Locks automatically on the first delivery of Over ${eligibleOver}.`}
           </p>
         </div>
       ) : (
         <div className="space-y-3">
           <div className="flex items-center justify-between text-xs">
             <span className="text-[#F8FAFC] font-medium">
-              Target: Innings {match.currentInnings} · Over {eligibleOver}
+              {isUpcomingNextCycle
+                ? `Upcoming Cycle ${eligibleCycle} · Innings ${eligibleInnings} · Over ${eligibleOver}`
+                : isUpcomingNextInnings
+                  ? `Upcoming Innings ${eligibleInnings} · Over ${eligibleOver}`
+                  : `Target: Innings ${eligibleInnings} · Over ${eligibleOver}`}
             </span>
             <span className="text-[#10B981] font-medium">Open</span>
           </div>
 
           <div
             role="radiogroup"
-            aria-label={`Select run bucket for Innings ${match.currentInnings} Over ${eligibleOver}`}
+            aria-label={`Select run bucket for ${isUpcomingNextCycle ? `Cycle ${eligibleCycle} ` : ''}Innings ${eligibleInnings} Over ${eligibleOver}`}
             className="grid grid-cols-3 gap-2"
           >
             {BUCKETS.map((b) => {
@@ -194,7 +208,7 @@ export function PredictionPanel({ match }: { match: MatchData }) {
             onClick={() => {
               if (!selectedBucket) return;
               mutation.mutate({
-                innings: match.currentInnings,
+                innings: eligibleInnings,
                 over: eligibleOver,
                 bucket: selectedBucket,
               });

@@ -30,21 +30,42 @@ export class AskRateLimitError extends HttpError {
   }
 }
 
-async function raceWithDeadline<T>(promise: Promise<T>, deadlineAtMs: number): Promise<T> {
-  const remaining = deadlineAtMs - Date.now();
+export type DeadlineRaceFactory = (remainingMs: number) => {
+  promise: Promise<never>;
+  cancel: () => void;
+};
+
+function defaultDeadlineRaceFactory(remainingMs: number): {
+  promise: Promise<never>;
+  cancel: () => void;
+} {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const promise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('ASK_DEADLINE_EXCEEDED')), remainingMs);
+  });
+  return {
+    promise,
+    cancel: () => {
+      if (timer) clearTimeout(timer);
+    },
+  };
+}
+
+async function raceWithDeadline<T>(
+  promise: Promise<T>,
+  deadlineAtMs: number,
+  nowFn: () => number,
+  deadlineFactory: DeadlineRaceFactory,
+): Promise<T> {
+  const remaining = deadlineAtMs - nowFn();
   if (remaining <= 0) {
     throw new Error('ASK_DEADLINE_EXCEEDED');
   }
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = deadlineFactory(remaining);
   try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('ASK_DEADLINE_EXCEEDED')), remaining);
-      }),
-    ]);
+    return await Promise.race([promise, deadline.promise]);
   } finally {
-    if (timer) clearTimeout(timer);
+    deadline.cancel();
   }
 }
 
@@ -54,6 +75,8 @@ export class AskService {
   private readonly userDailyBudget: UserDailyAskBudget;
   private readonly cache: AskCache;
   private readonly overallDeadlineMs: number;
+  private readonly nowFn: () => number;
+  private readonly deadlineFactory: DeadlineRaceFactory;
 
   constructor(options?: {
     ai?: AiService;
@@ -61,6 +84,8 @@ export class AskService {
     userDailyBudget?: UserDailyAskBudget;
     cache?: AskCache;
     overallDeadlineMs?: number;
+    nowFn?: () => number;
+    deadlineFactory?: DeadlineRaceFactory;
   }) {
     this.ai = options?.ai ?? aiService;
     this.rateLimiter =
@@ -81,6 +106,8 @@ export class AskService {
         ttlMs: env.ASK_CACHE_TTL_MS,
       });
     this.overallDeadlineMs = options?.overallDeadlineMs ?? env.ASK_OVERALL_DEADLINE_MS;
+    this.nowFn = options?.nowFn ?? (() => Date.now());
+    this.deadlineFactory = options?.deadlineFactory ?? defaultDeadlineRaceFactory;
   }
 
   public setAiService(ai: AiService): void {
@@ -155,7 +182,7 @@ export class AskService {
     return this.cache.getOrCompute(
       cacheKey,
       async () => {
-        const deadlineAtMs = Date.now() + this.overallDeadlineMs;
+        const deadlineAtMs = this.nowFn() + this.overallDeadlineMs;
         let deadlineTimedOut = false;
         let resolved: IntentResolution | null = deterministicIntent;
         if (!resolved) {
@@ -167,6 +194,8 @@ export class AskService {
             resolved = await raceWithDeadline(
               resolveIntentWithAiFallback(normalized, match, this.ai, deadlineAtMs),
               deadlineAtMs,
+              this.nowFn,
+              this.deadlineFactory,
             );
           } catch (err) {
             deadlineTimedOut = err instanceof Error && err.message === 'ASK_DEADLINE_EXCEEDED';
@@ -195,7 +224,7 @@ export class AskService {
         const toolResult = await executeWhitelistedTool(match, resolved.tool, resolved.args);
         const bundle = buildFactBundle(toolResult);
 
-        if (!this.ai.isEnabled() || deadlineTimedOut || Date.now() >= deadlineAtMs) {
+        if (!this.ai.isEnabled() || deadlineTimedOut || this.nowFn() >= deadlineAtMs) {
           return {
             answer: bundle.deterministicAnswer,
             sources: bundle.sources,
@@ -235,6 +264,8 @@ export class AskService {
               deadlineAtMs,
             }),
             deadlineAtMs,
+            this.nowFn,
+            this.deadlineFactory,
           );
 
           const validation = validateAnswerPlan(structured.data, bundle);

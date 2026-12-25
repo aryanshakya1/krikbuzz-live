@@ -173,6 +173,8 @@ export interface PredictionData {
 
 export interface MyPredictionsResponse {
   cycle: number;
+  eligibleCycle?: number | null;
+  eligibleInnings?: (1 | 2) | null;
   eligibleOver: number | null;
   currentOver: number;
   currentOverStarted: boolean;
