@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ShieldAlert } from 'lucide-react';
+import type { ConnectionStatus } from '../../hooks/useMatchStream';
 import { fetchOlderMatchBalls } from '../../services/api';
 import type { BallData, InningsAnalytics } from '../../types/api';
 import { formatCricketBallNotation } from '../../utils/cricketNotation';
 import { describeBallDeterministically } from '../../utils/matchEventReducer';
+import { shouldAnimateLiveDelivery } from '../scoreboard/MatchHeroCard';
 
 const INITIAL_VISIBLE_BALLS = 18;
 const LOAD_MORE_STEP = 20;
@@ -12,30 +14,30 @@ function formatBallBadge(ball: BallData): { text: string; style: string } {
   if (ball.wicket.isWicket) {
     return {
       text: 'W',
-      style: 'bg-[#F43F5E]/20 text-[#F43F5E] border-[#F43F5E]/40',
+      style: 'bg-kb-danger-soft text-kb-danger border-kb-danger/40',
     };
   }
   if (ball.extraType === 'wide') {
     return {
       text: 'Wd',
-      style: 'bg-[#F59E0B]/15 text-[#F59E0B] border-[#F59E0B]/30',
+      style: 'bg-kb-warning-soft text-kb-warning border-kb-warning/35',
     };
   }
   if (ball.extraType === 'no_ball') {
     return {
       text: ball.battingRuns > 0 ? `${ball.battingRuns}Nb` : 'Nb',
-      style: 'bg-[#F59E0B]/15 text-[#F59E0B] border-[#F59E0B]/30',
+      style: 'bg-kb-warning-soft text-kb-warning border-kb-warning/35',
     };
   }
   if (ball.battingRuns === 4 || ball.battingRuns === 6) {
     return {
       text: String(ball.battingRuns),
-      style: 'bg-[#10B981]/20 text-[#10B981] border-[#10B981]/40',
+      style: 'bg-kb-primary-soft text-kb-primary border-kb-primary/40',
     };
   }
   return {
     text: String(ball.battingRuns),
-    style: 'bg-[#172033] text-[#F8FAFC] border-[#1F2937]',
+    style: 'bg-kb-elevated text-kb-text border-kb-border',
   };
 }
 
@@ -55,10 +57,14 @@ export function BallFeedPanel({
   matchId,
   balls,
   analytics,
+  connectionStatus = 'live',
+  isUsingCachedSnapshot = false,
 }: {
   matchId: string;
   balls: BallData[];
   analytics: { cycle: number; innings: InningsAnalytics[] };
+  connectionStatus?: ConnectionStatus;
+  isUsingCachedSnapshot?: boolean;
 }) {
   const [visibleLimit, setVisibleLimit] = useState(INITIAL_VISIBLE_BALLS);
   const [olderBalls, setOlderBalls] = useState<BallData[]>([]);
@@ -66,12 +72,17 @@ export function BallFeedPanel({
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderError, setOlderError] = useState<string | null>(null);
 
+  const lastLiveSeqRef = useRef<number | null>(null);
+  const [animatedSeq, setAnimatedSeq] = useState<number | null>(null);
+
   // Reset pagination state cleanly when the match cycle advances
   useEffect(() => {
     setVisibleLimit(INITIAL_VISIBLE_BALLS);
     setOlderBalls([]);
     setHasMoreBackend(true);
     setOlderError(null);
+    lastLiveSeqRef.current = null;
+    setAnimatedSeq(null);
   }, [analytics.cycle, matchId]);
 
   // Merge any fetched older deliveries with the live stream balls, deduplicated by seq
@@ -92,10 +103,40 @@ export function BallFeedPanel({
   const hasMoreInMemory = allDescending.length > visibleLimit;
   const canLoadOlder = hasMoreInMemory || (hasMoreBackend && oldestLoadedSeq > 1);
 
-  const latestSeq = visibleBalls[0]?.seq ?? 0;
+  const latestBall = visibleBalls[0] ?? null;
+  const latestSeq = latestBall?.seq ?? 0;
+
+  useEffect(() => {
+    const incomingSeq = latestBall?.seq ?? null;
+    if (
+      shouldAnimateLiveDelivery({
+        previousSeq: lastLiveSeqRef.current,
+        incomingSeq,
+        connectionStatus,
+        isUsingCachedSnapshot,
+      }) &&
+      (latestBall?.wicket.isWicket || latestBall?.battingRuns === 4 || latestBall?.battingRuns === 6)
+    ) {
+      setAnimatedSeq(incomingSeq);
+      const timer = window.setTimeout(() => {
+        setAnimatedSeq((cur) => (cur === incomingSeq ? null : cur));
+      }, 1400);
+      lastLiveSeqRef.current = incomingSeq;
+      return () => window.clearTimeout(timer);
+    }
+
+    if (connectionStatus === 'live' && !isUsingCachedSnapshot && incomingSeq !== null) {
+      lastLiveSeqRef.current = incomingSeq;
+    }
+  }, [
+    latestBall?.seq,
+    latestBall?.wicket.isWicket,
+    latestBall?.battingRuns,
+    connectionStatus,
+    isUsingCachedSnapshot,
+  ]);
 
   // Group visible deliveries by (cycle, innings, over) preserving descending order.
-  // Over totals come from authoritative current-cycle `analytics`, never partial subsets.
   const overGroups: OverGroup[] = [];
   const groupIndex = new Map<string, OverGroup>();
 
@@ -158,27 +199,36 @@ export function BallFeedPanel({
     }
   }
 
+  const isCachedOrOffline = connectionStatus !== 'live' || isUsingCachedSnapshot;
+
   return (
     <section
       aria-labelledby="ball-feed-heading"
-      className="rounded-xl border border-[#1F2937] bg-[#111827] p-5 sm:p-6"
+      className="kb-card rounded-2xl border border-kb-border bg-kb-surface p-4 sm:p-6"
       style={{ overflowAnchor: 'auto' }}
     >
-      <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#1F2937]">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-kb-border">
         <div>
-          <h2 id="ball-feed-heading" className="text-base font-semibold text-[#F8FAFC]">
+          <h2 id="ball-feed-heading" className="text-base font-semibold text-kb-text">
             Ball-by-Ball Live Feed
           </h2>
-          <p className="text-xs text-[#94A3B8] mt-0.5">
-            Live match updates · AI-authored templates populated with verified match data · Showing{' '}
-            {visibleBalls.length} deliveries
+          <p className="text-xs text-kb-muted mt-0.5">
+            {isCachedOrOffline
+              ? 'Cached commentary from last synchronized match state'
+              : 'Live match updates · AI-authored templates populated with verified match data'}{' '}
+            · Showing {visibleBalls.length} deliveries
           </p>
         </div>
+        {isCachedOrOffline && (
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-kb-warning-soft text-kb-warning-text border border-kb-warning/35">
+            Cached
+          </span>
+        )}
       </div>
 
       {visibleBalls.length === 0 ? (
-        <div className="py-10 text-center text-sm text-[#94A3B8] flex flex-col items-center gap-2">
-          <ShieldAlert className="h-5 w-5 text-[#64748B]" aria-hidden="true" />
+        <div className="py-10 text-center text-sm text-kb-muted flex flex-col items-center gap-2">
+          <ShieldAlert className="h-5 w-5 text-kb-subtle" aria-hidden="true" />
           <span>Waiting for deliveries in the current match...</span>
         </div>
       ) : (
@@ -186,29 +236,35 @@ export function BallFeedPanel({
           {overGroups.map((group) => (
             <div
               key={group.key}
-              className="rounded-lg border border-[#1F2937] bg-[#0D1420]/60 overflow-hidden"
+              className="rounded-xl border border-kb-border bg-kb-bg/50 overflow-hidden"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-[#172033]/80 border-b border-[#1F2937] text-xs">
-                <span className="font-semibold text-[#F8FAFC]">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-kb-elevated border-b border-kb-border text-xs">
+                <span className="font-semibold text-kb-text">
                   Over {group.over} · Innings {group.innings}
                 </span>
-                <span className="text-[#94A3B8] tabular-nums">
+                <span className="text-kb-muted tabular-nums">
                   {group.runs} run{group.runs === 1 ? '' : 's'}
                   {group.wickets > 0 ? ` · ${group.wickets} wkt` : ''} ·{' '}
                   {group.legalBalls >= 6 ? 'End of Over' : 'In Progress'} ({group.scoreAtEnd})
                 </span>
               </div>
 
-              <ul className="divide-y divide-[#1F2937]/70 px-3.5">
+              <ul className="divide-y divide-kb-border px-3.5">
                 {group.balls.map((ball) => {
                   const badge = formatBallBadge(ball);
                   const isLatest = ball.seq === latestSeq;
+                  const isAnimated = animatedSeq === ball.seq;
+                  const animClass = isAnimated
+                    ? ball.wicket.isWicket
+                      ? 'kb-anim-wicket'
+                      : 'kb-anim-boundary'
+                    : '';
                   return (
                     <li
                       key={ball.seq}
                       className={`py-3 flex items-start justify-between gap-3 text-sm ${
-                        isLatest ? 'bg-[#172033]/50 -mx-3.5 px-3.5' : ''
-                      }`}
+                        isLatest ? 'bg-kb-elevated/60 -mx-3.5 px-3.5' : ''
+                      } ${animClass}`}
                     >
                       <div className="flex items-start gap-3 min-w-0">
                         <span
@@ -218,35 +274,35 @@ export function BallFeedPanel({
                         </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-xs font-semibold tabular-nums text-[#10B981]">
+                            <span className="text-xs font-semibold tabular-nums text-kb-primary">
                               Ov {formatCricketBallNotation(ball)}
                             </span>
                             {ball.extraType === 'wide' && (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#F59E0B]/15 text-[#F59E0B]">
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-kb-warning-soft text-kb-warning">
                                 WIDE
                               </span>
                             )}
                             {ball.extraType === 'no_ball' && (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#F59E0B]/15 text-[#F59E0B]">
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-kb-warning-soft text-kb-warning">
                                 NO BALL
                               </span>
                             )}
                             {ball.isFreeHit && (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#38BDF8]/15 text-[#38BDF8]">
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-kb-info-soft text-kb-info">
                                 FREE HIT
                               </span>
                             )}
                           </div>
-                          <p className="text-[#F8FAFC] mt-1 leading-snug break-words">
+                          <p className="text-kb-body mt-1 leading-snug break-words">
                             {ball.commentary ?? describeBallDeterministically(ball)}
                           </p>
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <span className="text-xs font-semibold tabular-nums text-[#F8FAFC] block">
+                        <span className="text-xs font-semibold tabular-nums text-kb-text block">
                           {ball.scoreSnapshot.runs}/{ball.scoreSnapshot.wickets}
                         </span>
-                        <span className="text-[11px] text-[#64748B] tabular-nums">
+                        <span className="text-[11px] text-kb-subtle tabular-nums">
                           {ball.scoreSnapshot.overs} ov
                         </span>
                       </div>
@@ -258,18 +314,18 @@ export function BallFeedPanel({
           ))}
 
           {olderError && (
-            <p role="alert" className="text-xs text-[#F43F5E]">
+            <p role="alert" className="text-xs text-kb-danger">
               {olderError}
             </p>
           )}
 
-          {canLoadOlder && (
+          {canLoadOlder && !isCachedOrOffline && (
             <div className="pt-1 flex justify-center">
               <button
                 type="button"
                 onClick={() => void handleLoadOlder()}
                 disabled={loadingOlder}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium bg-[#172033] hover:bg-[#1F2937] text-[#F8FAFC] border border-[#1F2937] transition-colors disabled:opacity-60 cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium bg-kb-elevated hover:border-kb-strong text-kb-text border border-kb-border transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-kb-primary"
               >
                 <ChevronDown className="h-4 w-4" aria-hidden="true" />
                 {loadingOlder ? 'Loading Older Deliveries...' : 'Load Older Deliveries'}

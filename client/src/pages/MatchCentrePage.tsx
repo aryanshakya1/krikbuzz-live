@@ -45,7 +45,8 @@ export function MatchCentrePage() {
   const [activeTab, setActiveTab] = useState<TabId>('live');
   const { match, balls, analytics } = streamState;
   const isOffline = connectionStatus === 'offline';
-  const formattedSyncTime = lastSyncAt ?? (lastSyncedIso ? new Date(lastSyncedIso).toLocaleTimeString() : null);
+  const formattedSyncTime =
+    lastSyncAt ?? (lastSyncedIso ? new Date(lastSyncedIso).toLocaleTimeString() : null);
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     if (event.key === 'ArrowRight') {
@@ -62,14 +63,14 @@ export function MatchCentrePage() {
   if (!match && (connectionStatus === 'connecting' || connectionStatus === 'synchronizing')) {
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-        <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-6 animate-pulse space-y-4">
-          <div className="h-4 w-40 bg-[#172033] rounded" />
-          <div className="h-12 w-64 bg-[#172033] rounded" />
-          <div className="h-4 w-full bg-[#172033] rounded" />
+        <div className="rounded-2xl border border-kb-border bg-kb-surface p-6 animate-pulse motion-reduce:animate-none space-y-4">
+          <div className="h-4 w-40 bg-kb-elevated rounded" />
+          <div className="h-12 w-64 bg-kb-elevated rounded" />
+          <div className="h-4 w-full bg-kb-elevated rounded" />
         </div>
-        <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-6 animate-pulse space-y-3">
-          <div className="h-4 w-48 bg-[#172033] rounded" />
-          <div className="h-20 w-full bg-[#172033] rounded" />
+        <div className="rounded-2xl border border-kb-border bg-kb-surface p-6 animate-pulse motion-reduce:animate-none space-y-3">
+          <div className="h-4 w-48 bg-kb-elevated rounded" />
+          <div className="h-20 w-full bg-kb-elevated rounded" />
         </div>
       </div>
     );
@@ -80,21 +81,21 @@ export function MatchCentrePage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
         <div
           role={isOffline ? 'status' : 'alert'}
-          className={`rounded-xl border bg-[#111827] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-            isOffline ? 'border-[#F59E0B]/30' : 'border-[#F43F5E]/30'
+          className={`kb-card rounded-2xl border bg-kb-surface p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+            isOffline ? 'border-kb-warning/40' : 'border-kb-danger/40'
           }`}
         >
           <div className="flex items-start gap-3">
             {isOffline ? (
-              <WifiOff className="h-5 w-5 text-[#F59E0B] shrink-0 mt-0.5" aria-hidden="true" />
+              <WifiOff className="h-5 w-5 text-kb-warning shrink-0 mt-0.5" aria-hidden="true" />
             ) : (
-              <AlertCircle className="h-5 w-5 text-[#F43F5E] shrink-0 mt-0.5" aria-hidden="true" />
+              <AlertCircle className="h-5 w-5 text-kb-danger shrink-0 mt-0.5" aria-hidden="true" />
             )}
             <div>
-              <h1 className="text-base font-semibold text-[#F8FAFC]">
+              <h1 className="text-base font-semibold text-kb-text">
                 {isOffline ? 'Offline mode' : 'Unable to load live match data'}
               </h1>
-              <p className="text-sm text-[#94A3B8] mt-1">
+              <p className="text-sm text-kb-muted mt-1">
                 {isOffline
                   ? 'No offline scorecard is available yet. Connect to the internet once to synchronize match data.'
                   : (error ?? 'Check that the backend server and MongoDB are running.')}
@@ -104,7 +105,7 @@ export function MatchCentrePage() {
           <button
             type="button"
             onClick={reconnectNow}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-[#172033] hover:bg-[#1F2937] text-[#F8FAFC] border border-[#1F2937] cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#10B981]"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-kb-elevated hover:border-kb-strong text-kb-text border border-kb-border cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-kb-primary"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             Retry
@@ -119,22 +120,25 @@ export function MatchCentrePage() {
   const recentOvers = currentInnAnalytics?.overs.slice(-4) ?? [];
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-6">
       {(isOffline || connectionStatus === 'reconnecting' || isUsingCachedSnapshot) && (
         <div
           role="status"
-          className="rounded-xl border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm"
+          className="rounded-xl border border-kb-warning/40 bg-kb-warning-soft px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm"
         >
-          <div className="flex items-start sm:items-center gap-2.5 text-[#F8FAFC]">
-            <WifiOff className="h-4 w-4 text-[#F59E0B] shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+          <div className="flex items-start sm:items-center gap-2.5 text-kb-text">
+            <WifiOff
+              className="h-4 w-4 text-kb-warning shrink-0 mt-0.5 sm:mt-0"
+              aria-hidden="true"
+            />
             <div className="space-y-0.5">
-              <span className="block font-medium text-[#FDE68A]">
+              <span className="block font-medium text-kb-warning-text">
                 {isOffline
                   ? "You're offline — showing the last synchronized scorecard."
                   : 'Reconnecting to live stream — preserving last known score and recovering missed deliveries.'}
               </span>
               {formattedSyncTime && (
-                <span className="block text-xs text-[#FCD34D]/80 tabular-nums">
+                <span className="block text-xs text-kb-warning-text/80 tabular-nums">
                   Last synced: {formattedSyncTime}
                 </span>
               )}
@@ -143,7 +147,7 @@ export function MatchCentrePage() {
           <button
             type="button"
             onClick={reconnectNow}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#172033] hover:bg-[#1F2937] text-[#F8FAFC] border border-[#1F2937] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#10B981]"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-kb-elevated hover:border-kb-strong text-kb-text border border-kb-border cursor-pointer focus-visible:outline-2 focus-visible:outline-kb-primary"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Retry Now
@@ -152,13 +156,18 @@ export function MatchCentrePage() {
       )}
 
       {/* Full-width Premium Match Scoreboard */}
-      <MatchHeroCard match={match} balls={balls} />
+      <MatchHeroCard
+        match={match}
+        balls={balls}
+        connectionStatus={connectionStatus}
+        isUsingCachedSnapshot={isUsingCachedSnapshot}
+      />
 
       {/* Accessible Tabs */}
       <div
         role="tablist"
         aria-label="Match centre views"
-        className="flex items-center gap-2 border-b border-[#1F2937] pb-3 overflow-x-auto"
+        className="flex items-center gap-1.5 sm:gap-2 border-b border-kb-border pb-3 overflow-x-auto"
       >
         {TABS.map((tab, idx) => {
           const Icon = tab.icon;
@@ -174,13 +183,13 @@ export function MatchCentrePage() {
               tabIndex={isSelected ? 0 : -1}
               onClick={() => setActiveTab(tab.id)}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#10B981] ${
+              className={`inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kb-primary ${
                 isSelected
-                  ? 'bg-[#10B981] text-[#090E17] font-semibold'
-                  : 'bg-[#111827] text-[#94A3B8] border border-[#1F2937] hover:text-[#F8FAFC]'
+                  ? 'bg-kb-primary text-kb-on-primary font-semibold shadow-sm'
+                  : 'bg-kb-surface text-kb-muted border border-kb-border hover:text-kb-text hover:border-kb-strong'
               }`}
             >
-              <Icon className="h-4 w-4" aria-hidden="true" />
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
               {tab.label}
             </button>
           );
@@ -188,7 +197,7 @@ export function MatchCentrePage() {
       </div>
 
       {/* Desktop 65% / 35% Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
         <div
           id={`panel-${activeTab}`}
           role="tabpanel"
@@ -196,7 +205,13 @@ export function MatchCentrePage() {
           className="lg:col-span-8 min-w-0"
         >
           {activeTab === 'live' && (
-            <BallFeedPanel matchId={match.matchId} balls={balls} analytics={analytics} />
+            <BallFeedPanel
+              matchId={match.matchId}
+              balls={balls}
+              analytics={analytics}
+              connectionStatus={connectionStatus}
+              isUsingCachedSnapshot={isUsingCachedSnapshot}
+            />
           )}
           {activeTab === 'scorecard' && <ScorecardPanel match={match} />}
           {activeTab === 'analytics' && (
@@ -211,53 +226,61 @@ export function MatchCentrePage() {
 
         {/* Secondary 35% Column: Sticky Predictions, Leaderboard & Match Summary */}
         <aside
-          className="lg:col-span-4 lg:sticky lg:top-20 space-y-6 min-w-0"
+          className="lg:col-span-4 lg:sticky lg:top-20 space-y-5 sm:space-y-6 min-w-0"
           aria-label="Match summary"
         >
-          <PredictionPanel match={match} />
-          <LeaderboardPanel matchId={match.matchId} />
-          <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-5 space-y-4">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-[#94A3B8]">
+          <PredictionPanel
+            match={match}
+            connectionStatus={connectionStatus}
+            isUsingCachedSnapshot={isUsingCachedSnapshot}
+          />
+          <LeaderboardPanel
+            matchId={match.matchId}
+            connectionStatus={connectionStatus}
+            isUsingCachedSnapshot={isUsingCachedSnapshot}
+          />
+          <div className="kb-card rounded-2xl border border-kb-border bg-kb-surface p-5 space-y-4">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-kb-muted">
               Innings Snapshot
             </h2>
             {currentInnAnalytics ? (
               <dl className="grid grid-cols-2 gap-3 text-sm">
-                <div className="rounded-lg bg-[#172033] border border-[#1F2937] p-3">
-                  <dt className="text-[11px] text-[#94A3B8]">Boundaries</dt>
-                  <dd className="text-lg font-bold tabular-nums text-[#10B981] mt-0.5">
+                <div className="rounded-xl bg-kb-elevated border border-kb-border p-3">
+                  <dt className="text-[11px] text-kb-muted">Boundaries</dt>
+                  <dd className="text-lg font-bold tabular-nums text-kb-primary mt-0.5">
                     {currentInnAnalytics.totalBoundaries}
                   </dd>
                 </div>
-                <div className="rounded-lg bg-[#172033] border border-[#1F2937] p-3">
-                  <dt className="text-[11px] text-[#94A3B8]">Dot-Ball %</dt>
-                  <dd className="text-lg font-bold tabular-nums text-[#F8FAFC] mt-0.5">
+                <div className="rounded-xl bg-kb-elevated border border-kb-border p-3">
+                  <dt className="text-[11px] text-kb-muted">Dot-Ball %</dt>
+                  <dd className="text-lg font-bold tabular-nums text-kb-text mt-0.5">
                     {currentInnAnalytics.dotBallPercentage.toFixed(1)}%
                   </dd>
                 </div>
-                <div className="rounded-lg bg-[#172033] border border-[#1F2937] p-3">
-                  <dt className="text-[11px] text-[#94A3B8]">Extras</dt>
-                  <dd className="text-lg font-bold tabular-nums text-[#F59E0B] mt-0.5">
+                <div className="rounded-xl bg-kb-elevated border border-kb-border p-3">
+                  <dt className="text-[11px] text-kb-muted">Extras</dt>
+                  <dd className="text-lg font-bold tabular-nums text-kb-warning mt-0.5">
                     {currentInnAnalytics.extras}
                   </dd>
                 </div>
-                <div className="rounded-lg bg-[#172033] border border-[#1F2937] p-3">
-                  <dt className="text-[11px] text-[#94A3B8]">Wickets</dt>
-                  <dd className="text-lg font-bold tabular-nums text-[#F43F5E] mt-0.5">
+                <div className="rounded-xl bg-kb-elevated border border-kb-border p-3">
+                  <dt className="text-[11px] text-kb-muted">Wickets</dt>
+                  <dd className="text-lg font-bold tabular-nums text-kb-danger mt-0.5">
                     {currentInnAnalytics.wickets}
                   </dd>
                 </div>
               </dl>
             ) : (
-              <p className="text-xs text-[#64748B]">Waiting for deliveries in this innings.</p>
+              <p className="text-xs text-kb-subtle">Waiting for deliveries in this innings.</p>
             )}
           </div>
 
-          <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-5 space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-[#94A3B8]">
+          <div className="kb-card rounded-2xl border border-kb-border bg-kb-surface p-5 space-y-3">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-kb-muted">
               Recent Overs
             </h2>
             {recentOvers.length === 0 ? (
-              <p className="text-xs text-[#64748B]">No completed or active overs yet.</p>
+              <p className="text-xs text-kb-subtle">No completed or active overs yet.</p>
             ) : (
               <ul className="space-y-2 text-sm">
                 {recentOvers
@@ -266,12 +289,10 @@ export function MatchCentrePage() {
                   .map((ov) => (
                     <li
                       key={ov.over}
-                      className="flex items-center justify-between rounded-lg bg-[#172033] border border-[#1F2937] px-3.5 py-2"
+                      className="flex items-center justify-between rounded-xl bg-kb-elevated border border-kb-border px-3.5 py-2"
                     >
-                      <span className="font-medium text-[#F8FAFC] tabular-nums">
-                        Over {ov.over}
-                      </span>
-                      <span className="text-xs text-[#94A3B8] tabular-nums">
+                      <span className="font-medium text-kb-text tabular-nums">Over {ov.over}</span>
+                      <span className="text-xs text-kb-muted tabular-nums">
                         {ov.runs} run{ov.runs === 1 ? '' : 's'}
                         {ov.wickets > 0 ? ` · ${ov.wickets}W` : ''} · {ov.cumulativeRuns} total
                       </span>

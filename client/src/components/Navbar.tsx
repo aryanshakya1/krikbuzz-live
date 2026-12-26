@@ -22,6 +22,7 @@ import { useSharedMatchStream } from '../context/MatchStreamContext';
 import type { ConnectionStatus } from '../hooks/useMatchStream';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import { usePushNotifications } from '../hooks/usePushNotifications';
+import { ThemeSelector } from './ThemeSelector';
 
 function getInitials(name: string): string {
   return name
@@ -41,32 +42,32 @@ function getStatusBadge(status: ConnectionStatus): {
     case 'live':
       return {
         label: 'Live',
-        dotClass: 'bg-[#10B981]',
-        pillClass: 'bg-[#10B981]/10 text-[#10B981] border-[#10B981]/30',
+        dotClass: 'bg-kb-primary',
+        pillClass: 'bg-kb-primary-soft text-kb-primary border-kb-primary/35',
       };
     case 'synchronizing':
       return {
         label: 'Syncing',
-        dotClass: 'bg-[#38BDF8] animate-pulse',
-        pillClass: 'bg-[#38BDF8]/10 text-[#38BDF8] border-[#38BDF8]/30',
+        dotClass: 'bg-kb-info animate-pulse motion-reduce:animate-none',
+        pillClass: 'bg-kb-info-soft text-kb-info border-kb-info/35',
       };
     case 'reconnecting':
       return {
         label: 'Reconnecting',
-        dotClass: 'bg-[#F59E0B] animate-pulse',
-        pillClass: 'bg-[#F59E0B]/10 text-[#F59E0B] border-[#F59E0B]/30',
+        dotClass: 'bg-kb-warning animate-pulse motion-reduce:animate-none',
+        pillClass: 'bg-kb-warning-soft text-kb-warning-text border-kb-warning/35',
       };
     case 'offline':
       return {
         label: 'Offline',
-        dotClass: 'bg-[#F43F5E]',
-        pillClass: 'bg-[#F43F5E]/10 text-[#F43F5E] border-[#F43F5E]/30',
+        dotClass: 'bg-kb-danger',
+        pillClass: 'bg-kb-danger-soft text-kb-danger border-kb-danger/35',
       };
     default:
       return {
         label: 'Connecting',
-        dotClass: 'bg-[#38BDF8] animate-pulse',
-        pillClass: 'bg-[#38BDF8]/10 text-[#38BDF8] border-[#38BDF8]/30',
+        dotClass: 'bg-kb-info animate-pulse motion-reduce:animate-none',
+        pillClass: 'bg-kb-info-soft text-kb-info border-kb-info/35',
       };
   }
 }
@@ -93,30 +94,33 @@ export function Navbar() {
   const badge = getStatusBadge(connectionStatus);
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#10B981] ${
+    `px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kb-primary ${
       isActive
-        ? 'bg-[#172033] text-[#F8FAFC] border border-[#1F2937]'
-        : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+        ? 'bg-kb-elevated text-kb-text border border-kb-strong'
+        : 'text-kb-muted hover:text-kb-text border border-transparent'
     }`;
 
   return (
-    <header className="border-b border-[#1F2937] bg-[#0D1420]/95 backdrop-blur-sm sticky top-0 z-30">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-        <Link to="/" className="flex items-center gap-2.5 min-w-0 focus-visible:outline-2 focus-visible:outline-[#10B981] rounded-lg">
-          <div className="h-9 w-9 rounded-lg bg-[#10B981]/15 border border-[#10B981]/30 flex items-center justify-center shrink-0">
-            <Radio className="h-5 w-5 text-[#10B981]" aria-hidden="true" />
+    <header className="border-b border-kb-border bg-kb-header backdrop-blur-sm sticky top-0 z-30 transition-colors">
+      <div className="max-w-7xl mx-auto px-3.5 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
+        <Link
+          to="/"
+          className="flex items-center gap-2.5 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kb-primary rounded-lg"
+        >
+          <div className="h-9 w-9 rounded-xl bg-kb-primary-soft border border-kb-primary/35 flex items-center justify-center shrink-0">
+            <Radio className="h-5 w-5 text-kb-primary" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <span className="block text-base sm:text-lg font-bold tracking-tight text-[#F8FAFC] truncate font-['Space_Grotesk']">
+            <span className="block text-base sm:text-lg font-bold tracking-tight text-kb-text truncate font-['Space_Grotesk']">
               Krikbuzz Live
             </span>
-            <span className="hidden md:block text-[11px] text-[#94A3B8] truncate">
+            <span className="hidden lg:block text-[11px] text-kb-muted truncate">
               Every ball. Every moment. Beyond the score.
             </span>
           </div>
         </Link>
 
-        <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1.5">
+        <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1">
           <NavLink to="/" className={navLinkClass} end>
             Match Centre
           </NavLink>
@@ -128,7 +132,7 @@ export function Navbar() {
           </NavLink>
           {user?.role === 'admin' && (
             <NavLink to="/admin" className={navLinkClass}>
-              <span className="inline-flex items-center gap-1.5 text-[#10B981]">
+              <span className="inline-flex items-center gap-1.5 text-kb-primary">
                 <Shield className="h-3.5 w-3.5" aria-hidden="true" />
                 Admin
               </span>
@@ -136,13 +140,13 @@ export function Navbar() {
           )}
         </nav>
 
-        <div className="flex items-center gap-2 relative">
+        <div className="flex items-center gap-1.5 sm:gap-2 relative shrink-0">
           {pwa.updateAvailable && (
             <button
               type="button"
               onClick={pwa.applyUpdate}
               aria-label="Update Krikbuzz Live to latest version"
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#38BDF8]/15 text-[#38BDF8] border border-[#38BDF8]/30 hover:bg-[#38BDF8]/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#10B981]"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-kb-info-soft text-kb-info border border-kb-info/35 hover:opacity-90 transition-opacity cursor-pointer focus-visible:outline-2 focus-visible:outline-kb-primary"
             >
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Update</span>
@@ -154,7 +158,7 @@ export function Navbar() {
               type="button"
               onClick={() => void pwa.promptInstall()}
               aria-label="Install Krikbuzz Live app"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/30 hover:bg-[#10B981]/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#10B981]"
+              className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-kb-primary-soft text-kb-primary border border-kb-primary/35 hover:opacity-90 transition-opacity cursor-pointer focus-visible:outline-2 focus-visible:outline-kb-primary"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Install App</span>
@@ -164,10 +168,14 @@ export function Navbar() {
           {pwa.showIosGuide && (
             <button
               type="button"
-              onClick={() => setIosGuideOpen((prev) => !prev)}
+              onClick={() => {
+                setIosGuideOpen((prev) => !prev);
+                setPushOpen(false);
+                setDetailsOpen(false);
+              }}
               aria-expanded={iosGuideOpen}
               aria-label="How to install on iOS"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#172033] text-[#94A3B8] border border-[#1F2937] hover:text-[#F8FAFC] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#10B981]"
+              className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-medium bg-kb-elevated text-kb-muted border border-kb-border hover:text-kb-text transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-kb-primary"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Install</span>
@@ -178,25 +186,27 @@ export function Navbar() {
             <div
               role="dialog"
               aria-label="iOS installation instructions"
-              className="absolute right-0 top-12 w-72 rounded-xl border border-[#1F2937] bg-[#111827] p-4 shadow-xl z-40 space-y-2 text-xs text-[#94A3B8]"
+              className="absolute right-0 top-12 w-72 rounded-xl border border-kb-strong bg-kb-surface p-4 shadow-xl z-40 space-y-2 text-xs text-kb-muted"
             >
-              <div className="flex items-center justify-between text-[#F8FAFC] font-semibold">
+              <div className="flex items-center justify-between text-kb-text font-semibold">
                 <span>Install on iPhone / iPad</span>
                 <button
                   type="button"
                   onClick={() => setIosGuideOpen(false)}
                   aria-label="Close iOS install guide"
-                  className="text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
+                  className="text-kb-muted hover:text-kb-text cursor-pointer"
                 >
-                  <X className="h-4 w-4" />
+                  <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
               <p>
-                Tap the Safari <strong className="text-[#F8FAFC]">Share</strong> button, then choose{' '}
-                <strong className="text-[#F8FAFC]">Add to Home Screen</strong> for offline scorecard access.
+                Tap the Safari <strong className="text-kb-text">Share</strong> button, then choose{' '}
+                <strong className="text-kb-text">Add to Home Screen</strong> for offline scorecard access.
               </p>
             </div>
           )}
+
+          <ThemeSelector />
 
           <button
             type="button"
@@ -211,10 +221,10 @@ export function Navbar() {
                 ? 'Wicket alerts enabled'
                 : 'Wicket push notification settings'
             }
-            className={`relative inline-flex items-center justify-center p-1.5 rounded-lg border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#10B981] ${
+            className={`relative inline-flex items-center justify-center h-8 w-8 sm:h-9 sm:w-9 rounded-lg border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kb-primary ${
               push.isSubscribed
-                ? 'bg-[#10B981]/15 text-[#10B981] border-[#10B981]/30 hover:bg-[#10B981]/25'
-                : 'bg-[#172033] text-[#94A3B8] border-[#1F2937] hover:text-[#F8FAFC]'
+                ? 'bg-kb-primary-soft text-kb-primary border-kb-primary/40 hover:opacity-90'
+                : 'bg-kb-elevated text-kb-muted border-kb-border hover:text-kb-text hover:border-kb-strong'
             }`}
           >
             {push.state === 'denied' || push.state === 'unsupported' ? (
@@ -224,7 +234,7 @@ export function Navbar() {
             )}
             {push.isSubscribed && (
               <span
-                className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#10B981]"
+                className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-kb-primary"
                 aria-hidden="true"
               />
             )}
@@ -234,51 +244,54 @@ export function Navbar() {
             <div
               role="dialog"
               aria-label="Wicket push notifications"
-              className="absolute right-0 top-12 w-72 sm:w-80 rounded-xl border border-[#1F2937] bg-[#111827] p-4 shadow-xl z-40 space-y-3 text-xs"
+              className="absolute right-0 top-12 w-72 sm:w-80 rounded-xl border border-kb-strong bg-kb-surface p-4 shadow-xl z-40 space-y-3 text-xs"
             >
-              <div className="flex items-center justify-between border-b border-[#1F2937] pb-2">
-                <span className="font-semibold text-[#F8FAFC] flex items-center gap-1.5">
-                  <Bell className="h-3.5 w-3.5 text-[#10B981]" aria-hidden="true" />
+              <div className="flex items-center justify-between border-b border-kb-border pb-2">
+                <span className="font-semibold text-kb-text flex items-center gap-1.5">
+                  <Bell className="h-3.5 w-3.5 text-kb-primary" aria-hidden="true" />
                   Wicket Alerts
                 </span>
                 <button
                   type="button"
                   onClick={() => setPushOpen(false)}
                   aria-label="Close wicket alerts menu"
-                  className="text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
+                  className="text-kb-muted hover:text-kb-text cursor-pointer"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
-              <p className="text-[#94A3B8] leading-relaxed">
+              <p className="text-kb-muted leading-relaxed">
                 Get wicket alerts even when Krikbuzz Live is closed. You can turn notifications off anytime.
               </p>
 
               {push.errorMessage && (
-                <p role="alert" className="text-[#F43F5E] bg-[#F43F5E]/10 border border-[#F43F5E]/30 rounded-lg px-2.5 py-2">
+                <p
+                  role="alert"
+                  className="text-kb-danger bg-kb-danger-soft border border-kb-danger/35 rounded-lg px-2.5 py-2"
+                >
                   {push.errorMessage}
                 </p>
               )}
 
               {push.state === 'unsupported' && (
-                <p className="text-[#94A3B8]">
+                <p className="text-kb-muted">
                   Background push notifications are not supported in this browser.
                 </p>
               )}
 
               {push.state === 'disabled' && (
-                <p className="text-[#94A3B8]">
+                <p className="text-kb-muted">
                   Wicket push alerts are currently disabled on this server.
                 </p>
               )}
 
               {push.state === 'auth_required' && (
                 <div className="flex items-center justify-between gap-2 pt-1">
-                  <span className="text-[#94A3B8]">Sign in to enable alerts.</span>
+                  <span className="text-kb-muted">Sign in to enable alerts.</span>
                   <Link
                     to="/login"
                     onClick={() => setPushOpen(false)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-semibold bg-[#10B981] text-[#04130D] hover:bg-[#34D399] transition-colors"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-semibold bg-kb-primary text-kb-on-primary hover:bg-kb-primary-hover transition-colors"
                   >
                     Sign in
                   </Link>
@@ -286,27 +299,27 @@ export function Navbar() {
               )}
 
               {push.state === 'denied' && (
-                <p className="text-[#F59E0B] bg-[#F59E0B]/10 border border-[#F59E0B]/30 rounded-lg px-2.5 py-2">
+                <p className="text-kb-warning-text bg-kb-warning-soft border border-kb-warning/35 rounded-lg px-2.5 py-2">
                   Notifications are blocked in your browser settings. Allow notifications for this site in browser settings to re-enable.
                 </p>
               )}
 
               {push.state === 'offline' && (
-                <p className="text-[#94A3B8]">
+                <p className="text-kb-muted">
                   You are offline. Connect to the internet to update notification preferences.
                 </p>
               )}
 
               {(push.state === 'subscribed' || push.state === 'unsubscribing') && (
                 <div className="space-y-2 pt-1">
-                  <p className="text-[#10B981] font-medium">
+                  <p className="text-kb-primary font-medium">
                     Wicket alerts are active for this browser.
                   </p>
                   <button
                     type="button"
                     disabled={push.state === 'unsubscribing'}
                     onClick={() => void push.unsubscribe()}
-                    className="w-full px-3 py-2 rounded-lg font-semibold bg-[#172033] text-[#F8FAFC] border border-[#1F2937] hover:border-[#F43F5E]/50 hover:text-[#F43F5E] disabled:opacity-50 transition-colors cursor-pointer"
+                    className="w-full px-3 py-2 rounded-lg font-semibold bg-kb-elevated text-kb-text border border-kb-border hover:border-kb-danger/50 hover:text-kb-danger disabled:opacity-50 transition-colors cursor-pointer"
                   >
                     {push.state === 'unsubscribing' ? 'Turning off...' : 'Turn off wicket alerts'}
                   </button>
@@ -321,7 +334,7 @@ export function Navbar() {
                   type="button"
                   disabled={push.state === 'subscribing'}
                   onClick={() => void push.subscribe()}
-                  className="w-full px-3 py-2 rounded-lg font-semibold bg-[#10B981] text-[#04130D] hover:bg-[#34D399] disabled:opacity-50 transition-colors cursor-pointer"
+                  className="w-full px-3 py-2 rounded-lg font-semibold bg-kb-primary text-kb-on-primary hover:bg-kb-primary-hover disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   {push.state === 'subscribing' ? 'Enabling...' : 'Enable Wicket Alerts'}
                 </button>
@@ -331,27 +344,31 @@ export function Navbar() {
 
           <button
             type="button"
-            onClick={() => setDetailsOpen((prev) => !prev)}
+            onClick={() => {
+              setDetailsOpen((prev) => !prev);
+              setPushOpen(false);
+              setIosGuideOpen(false);
+            }}
             aria-expanded={detailsOpen}
             aria-label={`Stream status: ${badge.label}`}
-            className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#10B981] ${badge.pillClass}`}
+            className={`inline-flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kb-primary ${badge.pillClass}`}
           >
             <span className={`h-2 w-2 rounded-full ${badge.dotClass}`} aria-hidden="true" />
-            <span>{badge.label}</span>
+            <span className="hidden sm:inline">{badge.label}</span>
           </button>
 
           {detailsOpen && (
             <div
               role="dialog"
               aria-label="Stream diagnostics"
-              className="absolute right-0 top-12 w-72 rounded-xl border border-[#1F2937] bg-[#111827] p-4 shadow-xl z-40 space-y-3 text-xs"
+              className="absolute right-0 top-12 w-72 rounded-xl border border-kb-strong bg-kb-surface p-4 shadow-xl z-40 space-y-3 text-xs"
             >
-              <div className="flex items-center justify-between border-b border-[#1F2937] pb-2">
-                <span className="font-semibold text-[#F8FAFC] flex items-center gap-1.5">
+              <div className="flex items-center justify-between border-b border-kb-border pb-2">
+                <span className="font-semibold text-kb-text flex items-center gap-1.5">
                   {connectionStatus === 'offline' ? (
-                    <WifiOff className="h-3.5 w-3.5 text-[#F43F5E]" aria-hidden="true" />
+                    <WifiOff className="h-3.5 w-3.5 text-kb-danger" aria-hidden="true" />
                   ) : (
-                    <Wifi className="h-3.5 w-3.5 text-[#10B981]" aria-hidden="true" />
+                    <Wifi className="h-3.5 w-3.5 text-kb-primary" aria-hidden="true" />
                   )}
                   WebSocket Stream
                 </span>
@@ -359,38 +376,38 @@ export function Navbar() {
                   type="button"
                   onClick={() => setDetailsOpen(false)}
                   aria-label="Close stream diagnostics"
-                  className="text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
+                  className="text-kb-muted hover:text-kb-text cursor-pointer"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
-              <dl className="space-y-1.5 text-[#94A3B8]">
+              <dl className="space-y-1.5 text-kb-muted">
                 <div className="flex justify-between">
                   <dt>Status</dt>
-                  <dd className="text-[#F8FAFC] font-medium">{badge.label}</dd>
+                  <dd className="text-kb-text font-medium">{badge.label}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt>Processed Seq</dt>
-                  <dd className="text-[#10B981] font-semibold tabular-nums">#{streamState.lastSeq}</dd>
+                  <dd className="text-kb-primary font-semibold tabular-nums">#{streamState.lastSeq}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt>Last Sync</dt>
-                  <dd className="text-[#F8FAFC] tabular-nums">{lastSyncAt ?? 'Pending'}</dd>
+                  <dd className="text-kb-text tabular-nums">{lastSyncAt ?? 'Pending'}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt>Replayed on Sync</dt>
-                  <dd className="text-[#F8FAFC] tabular-nums">{replayedCount}</dd>
+                  <dd className="text-kb-text tabular-nums">{replayedCount}</dd>
                 </div>
                 {lastLatencyMs !== null && (
                   <div className="flex justify-between">
                     <dt>Last Delivery Latency</dt>
-                    <dd className="text-[#F8FAFC] tabular-nums">{lastLatencyMs} ms</dd>
+                    <dd className="text-kb-text tabular-nums">{lastLatencyMs} ms</dd>
                   </div>
                 )}
                 {reconnectAttempt > 0 && (
                   <div className="flex justify-between">
                     <dt>Reconnect Attempt</dt>
-                    <dd className="text-[#F59E0B] tabular-nums">{reconnectAttempt}</dd>
+                    <dd className="text-kb-warning tabular-nums">{reconnectAttempt}</dd>
                   </div>
                 )}
               </dl>
@@ -400,7 +417,7 @@ export function Navbar() {
                   reconnectNow();
                   setDetailsOpen(false);
                 }}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#172033] hover:bg-[#1F2937] text-[#F8FAFC] border border-[#1F2937] font-medium cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-kb-elevated hover:border-kb-strong text-kb-text border border-kb-border font-medium cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 Reconnect Stream
@@ -411,19 +428,19 @@ export function Navbar() {
           <div className="hidden md:flex items-center gap-2">
             {user ? (
               <>
-                <span className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#172033] border border-[#1F2937] text-xs text-[#F8FAFC]">
-                  <span className="h-5 w-5 rounded-full bg-[#10B981]/20 text-[#10B981] font-bold text-[10px] flex items-center justify-center">
+                <span className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-kb-elevated border border-kb-border text-xs text-kb-text">
+                  <span className="h-5 w-5 rounded-full bg-kb-primary-soft text-kb-primary font-bold text-[10px] flex items-center justify-center">
                     {getInitials(user.name)}
                   </span>
                   <span className="font-medium truncate max-w-28">{user.name}</span>
-                  <span className="uppercase text-[10px] px-1.5 py-0.5 rounded bg-[#10B981]/15 text-[#10B981] font-semibold">
+                  <span className="uppercase text-[10px] px-1.5 py-0.5 rounded bg-kb-primary-soft text-kb-primary font-semibold">
                     {user.role}
                   </span>
                 </span>
                 <button
                   type="button"
                   onClick={logout}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#172033] hover:bg-[#1F2937] text-[#F8FAFC] border border-[#1F2937] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-kb-elevated hover:border-kb-strong text-kb-text border border-kb-border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-kb-primary"
                 >
                   <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                   Logout
@@ -433,14 +450,14 @@ export function Navbar() {
               <>
                 <Link
                   to="/login"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#172033] hover:bg-[#1F2937] text-[#F8FAFC] border border-[#1F2937] transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-kb-elevated hover:border-kb-strong text-kb-text border border-kb-border transition-colors focus-visible:outline-2 focus-visible:outline-kb-primary"
                 >
                   <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
                   Login
                 </Link>
                 <Link
                   to="/signup"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#10B981] hover:bg-[#059669] text-[#090E17] font-semibold transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-kb-primary hover:bg-kb-primary-hover text-kb-on-primary transition-colors focus-visible:outline-2 focus-visible:outline-kb-primary"
                 >
                   <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
                   Signup
@@ -454,7 +471,7 @@ export function Navbar() {
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-expanded={mobileMenuOpen}
             aria-label="Toggle navigation menu"
-            className="md:hidden inline-flex items-center justify-center h-9 w-9 rounded-lg border border-[#1F2937] bg-[#172033] text-[#F8FAFC] cursor-pointer"
+            className="md:hidden inline-flex items-center justify-center h-8 w-8 rounded-lg border border-kb-border bg-kb-elevated text-kb-text cursor-pointer focus-visible:outline-2 focus-visible:outline-kb-primary"
           >
             {mobileMenuOpen ? (
               <X className="h-4 w-4" aria-hidden="true" />
@@ -466,7 +483,7 @@ export function Navbar() {
       </div>
 
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-[#1F2937] bg-[#0D1420] px-4 py-3 space-y-2">
+        <div className="md:hidden border-t border-kb-border bg-kb-surface px-4 py-3 space-y-2">
           <div className="flex flex-col gap-1">
             <NavLink
               to="/"
@@ -493,10 +510,10 @@ export function Navbar() {
               </NavLink>
             )}
           </div>
-          <div className="pt-2 border-t border-[#1F2937] flex items-center justify-between gap-2">
+          <div className="pt-2 border-t border-kb-border flex items-center justify-between gap-2">
             {user ? (
               <>
-                <span className="text-xs text-[#94A3B8] truncate">
+                <span className="text-xs text-kb-muted truncate">
                   {user.name} ({user.role})
                 </span>
                 <button
@@ -505,7 +522,7 @@ export function Navbar() {
                     logout();
                     setMobileMenuOpen(false);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#172033] text-[#F8FAFC] border border-[#1F2937]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-kb-elevated text-kb-text border border-kb-border"
                 >
                   <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                   Logout
@@ -516,14 +533,14 @@ export function Navbar() {
                 <Link
                   to="/login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex-1 text-center px-3 py-2 rounded-lg text-xs font-medium bg-[#172033] text-[#F8FAFC] border border-[#1F2937]"
+                  className="flex-1 text-center px-3 py-2 rounded-lg text-xs font-medium bg-kb-elevated text-kb-text border border-kb-border"
                 >
                   Login
                 </Link>
                 <Link
                   to="/signup"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex-1 text-center px-3 py-2 rounded-lg text-xs font-semibold bg-[#10B981] text-[#090E17]"
+                  className="flex-1 text-center px-3 py-2 rounded-lg text-xs font-semibold bg-kb-primary text-kb-on-primary"
                 >
                   Signup
                 </Link>

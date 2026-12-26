@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Navbar } from './components/Navbar';
 import { AuthProvider } from './context/AuthContext';
 import { MatchStreamProvider } from './context/MatchStreamContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { AdminPage } from './pages/AdminPage';
 import { LoginPage } from './pages/LoginPage';
 import { MatchCentrePage } from './pages/MatchCentrePage';
@@ -20,7 +21,7 @@ const queryClient = new QueryClient({
 
 export function AppRoutes() {
   return (
-    <div className="min-h-screen bg-[#090E17] text-[#F8FAFC] flex flex-col overflow-x-hidden">
+    <div className="min-h-screen bg-kb-bg text-kb-text flex flex-col overflow-x-hidden">
       <Navbar />
       <main className="flex-1">
         <Routes>
@@ -38,15 +39,17 @@ export function AppRoutes() {
 
 export function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <AuthProvider>
-          <MatchStreamProvider matchId="demo">
-            <AppRoutes />
-          </MatchStreamProvider>
-        </AuthProvider>
-      </BrowserRouter>
-    </QueryClientProvider>
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <AuthProvider>
+            <MatchStreamProvider matchId="demo">
+              <AppRoutes />
+            </MatchStreamProvider>
+          </AuthProvider>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }
 

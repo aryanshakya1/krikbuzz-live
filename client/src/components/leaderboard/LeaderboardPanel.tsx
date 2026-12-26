@@ -1,17 +1,28 @@
 import { useQuery } from '@tanstack/react-query';
 import { Award, Trophy } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import type { ConnectionStatus } from '../../hooks/useMatchStream';
 import { fetchLeaderboard } from '../../services/api';
 
 function getRankBadgeStyle(rank: number): string {
-  if (rank === 1) return 'bg-[#10B981]/20 text-[#10B981] border-[#10B981]/40';
-  if (rank === 2) return 'bg-[#38BDF8]/20 text-[#38BDF8] border-[#38BDF8]/40';
-  if (rank === 3) return 'bg-[#F59E0B]/20 text-[#F59E0B] border-[#F59E0B]/40';
-  return 'bg-[#111827] text-[#94A3B8] border-[#1F2937]';
+  if (rank === 1) return 'bg-kb-primary-soft text-kb-primary border-kb-primary/40';
+  if (rank === 2) return 'bg-kb-info-soft text-kb-info border-kb-info/40';
+  if (rank === 3) return 'bg-kb-warning-soft text-kb-warning border-kb-warning/40';
+  return 'bg-kb-surface text-kb-muted border-kb-border';
 }
 
-export function LeaderboardPanel({ matchId }: { matchId: string }) {
+export function LeaderboardPanel({
+  matchId,
+  connectionStatus = 'live',
+  isUsingCachedSnapshot = false,
+}: {
+  matchId: string;
+  connectionStatus?: ConnectionStatus;
+  isUsingCachedSnapshot?: boolean;
+}) {
   const { user } = useAuth();
+  const isCachedOrOffline = connectionStatus === 'offline' || isUsingCachedSnapshot;
+
   const leaderboardQuery = useQuery({
     queryKey: ['leaderboard', matchId],
     queryFn: () => fetchLeaderboard(matchId),
@@ -22,35 +33,41 @@ export function LeaderboardPanel({ matchId }: { matchId: string }) {
   return (
     <section
       aria-labelledby="leaderboard-heading"
-      className="rounded-xl border border-[#1F2937] bg-[#111827] p-5 space-y-4"
+      className="kb-card rounded-2xl border border-kb-border bg-kb-surface p-5 space-y-4"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Trophy className="h-4 w-4 text-[#F59E0B]" aria-hidden="true" />
+          <Trophy className="h-4 w-4 text-kb-warning" aria-hidden="true" />
           <h2
             id="leaderboard-heading"
-            className="text-sm font-semibold uppercase tracking-wider text-[#94A3B8]"
+            className="text-sm font-semibold uppercase tracking-wider text-kb-muted"
           >
-            Live Leaderboard
+            {isCachedOrOffline ? 'Leaderboard' : 'Live Leaderboard'}
           </h2>
         </div>
-        <span className="text-[11px] text-[#64748B] tabular-nums">Top fans</span>
+        {isCachedOrOffline ? (
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-kb-warning-soft text-kb-warning-text border border-kb-warning/35">
+            Cached
+          </span>
+        ) : (
+          <span className="text-[11px] text-kb-subtle tabular-nums">Top fans</span>
+        )}
       </div>
 
       {leaderboardQuery.isLoading ? (
-        <div className="space-y-2 animate-pulse">
-          <div className="h-9 bg-[#172033] rounded-lg" />
-          <div className="h-9 bg-[#172033] rounded-lg" />
-          <div className="h-9 bg-[#172033] rounded-lg" />
+        <div className="space-y-2 animate-pulse motion-reduce:animate-none">
+          <div className="h-9 bg-kb-elevated rounded-lg" />
+          <div className="h-9 bg-kb-elevated rounded-lg" />
+          <div className="h-9 bg-kb-elevated rounded-lg" />
         </div>
       ) : leaderboardQuery.isError ? (
-        <p role="alert" className="text-xs text-[#F43F5E]">
+        <p role="alert" className="text-xs text-kb-danger">
           Unable to load leaderboard.
         </p>
       ) : entries.length === 0 ? (
-        <div className="rounded-lg border border-[#1F2937] bg-[#172033] p-4 text-center space-y-1">
-          <Award className="h-5 w-5 text-[#64748B] mx-auto" aria-hidden="true" />
-          <p className="text-xs text-[#94A3B8]">
+        <div className="rounded-xl border border-kb-border bg-kb-elevated p-4 text-center space-y-1">
+          <Award className="h-5 w-5 text-kb-subtle mx-auto" aria-hidden="true" />
+          <p className="text-xs text-kb-muted">
             No settled predictions yet. Predict an over to claim rank #1.
           </p>
         </div>
@@ -61,10 +78,10 @@ export function LeaderboardPanel({ matchId }: { matchId: string }) {
             return (
               <li
                 key={entry.userId}
-                className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
                   isCurrentUser
-                    ? 'bg-[#10B981]/10 border-[#10B981]/40'
-                    : 'bg-[#172033] border-[#1F2937]'
+                    ? 'bg-kb-primary-soft border-kb-primary/40'
+                    : 'bg-kb-elevated border-kb-border'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -74,16 +91,16 @@ export function LeaderboardPanel({ matchId }: { matchId: string }) {
                     {entry.rank}
                   </span>
                   <div className="min-w-0">
-                    <span className="font-medium text-[#F8FAFC] truncate block">
+                    <span className="font-semibold text-kb-text truncate block">
                       {entry.name}
                       {isCurrentUser ? ' (You)' : ''}
                     </span>
-                    <span className="text-[10px] text-[#94A3B8] tabular-nums">
+                    <span className="text-[10px] text-kb-muted tabular-nums">
                       {entry.correctPredictions} exact · {entry.settledPredictions} settled
                     </span>
                   </div>
                 </div>
-                <span className="font-bold tabular-nums text-[#10B981] shrink-0">
+                <span className="font-bold tabular-nums text-kb-primary shrink-0">
                   {entry.totalPoints} pts
                 </span>
               </li>

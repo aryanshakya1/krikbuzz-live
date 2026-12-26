@@ -85,7 +85,6 @@ export function FanChatPanel({
     },
   });
 
-  // Reset local state when match changes
   useEffect(() => {
     setOlderMessages([]);
     setOlderCursor(null);
@@ -181,36 +180,36 @@ export function FanChatPanel({
   return (
     <section
       aria-labelledby="fan-chat-heading"
-      className="rounded-xl border border-[#1F2937] bg-[#111827] flex flex-col overflow-hidden"
+      className="kb-card rounded-2xl border border-kb-border bg-kb-surface flex flex-col overflow-hidden"
     >
       {/* Header */}
-      <div className="px-4 sm:px-5 py-3.5 border-b border-[#1F2937] flex flex-wrap items-center justify-between gap-2">
+      <div className="px-4 sm:px-5 py-3.5 border-b border-kb-border flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <MessageSquare className="h-4 w-4 text-[#10B981]" aria-hidden="true" />
+          <MessageSquare className="h-4 w-4 text-kb-primary" aria-hidden="true" />
           <h2
             id="fan-chat-heading"
-            className="text-sm font-semibold uppercase tracking-wider text-[#F8FAFC]"
+            className="text-sm font-semibold uppercase tracking-wider text-kb-text"
           >
             Fan Chat
           </h2>
         </div>
         <div className="flex items-center gap-3 text-[11px]">
-          <span className="inline-flex items-center gap-1 text-[#94A3B8]">
-            <ShieldCheck className="h-3.5 w-3.5 text-[#10B981]" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1 text-kb-muted">
+            <ShieldCheck className="h-3.5 w-3.5 text-kb-primary" aria-hidden="true" />
             AI moderated
           </span>
           <span
             className={`inline-flex items-center gap-1.5 font-medium ${
-              connectionStatus === 'live' ? 'text-[#10B981]' : 'text-[#F59E0B]'
+              connectionStatus === 'live' ? 'text-kb-primary' : 'text-kb-warning'
             }`}
           >
             <span
               className={`h-1.5 w-1.5 rounded-full ${
                 connectionStatus === 'live'
-                  ? 'bg-[#10B981]'
+                  ? 'bg-kb-primary'
                   : connectionStatus === 'offline'
-                    ? 'bg-[#F43F5E]'
-                    : 'bg-[#F59E0B]'
+                    ? 'bg-kb-danger'
+                    : 'bg-kb-warning'
               }`}
               aria-hidden="true"
             />
@@ -239,7 +238,7 @@ export function FanChatPanel({
                 type="button"
                 onClick={() => void handleLoadOlder()}
                 disabled={loadingOlder}
-                className="px-3 py-1 rounded-lg text-xs font-medium bg-[#172033] hover:bg-[#1F2937] text-[#94A3B8] hover:text-[#F8FAFC] border border-[#1F2937] transition-colors cursor-pointer disabled:opacity-50"
+                className="px-3 py-1 rounded-lg text-xs font-medium bg-kb-elevated hover:border-kb-strong text-kb-muted hover:text-kb-text border border-kb-border transition-colors cursor-pointer disabled:opacity-50"
               >
                 {loadingOlder ? 'Loading older messages...' : 'Load older messages'}
               </button>
@@ -247,23 +246,23 @@ export function FanChatPanel({
           )}
 
           {historyQuery.isLoading ? (
-            <div className="space-y-3 animate-pulse">
-              <div className="h-12 bg-[#172033] rounded-lg" />
-              <div className="h-12 bg-[#172033] rounded-lg" />
-              <div className="h-12 bg-[#172033] rounded-lg" />
+            <div className="space-y-3 animate-pulse motion-reduce:animate-none">
+              <div className="h-12 bg-kb-elevated rounded-xl" />
+              <div className="h-12 bg-kb-elevated rounded-xl" />
+              <div className="h-12 bg-kb-elevated rounded-xl" />
             </div>
           ) : historyQuery.isError ? (
             <div
               role="alert"
-              className="rounded-lg border border-[#F43F5E]/30 bg-[#F43F5E]/10 p-3 text-xs text-[#F8FAFC] flex items-center gap-2"
+              className="rounded-xl border border-kb-danger/35 bg-kb-danger-soft p-3 text-xs text-kb-text flex items-center gap-2"
             >
-              <AlertCircle className="h-4 w-4 text-[#F43F5E] shrink-0" aria-hidden="true" />
+              <AlertCircle className="h-4 w-4 text-kb-danger shrink-0" aria-hidden="true" />
               <span>Unable to load chat history.</span>
             </div>
           ) : messages.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center py-8 space-y-2">
-              <MessageSquare className="h-6 w-6 text-[#64748B]" aria-hidden="true" />
-              <p className="text-xs text-[#94A3B8]">
+              <MessageSquare className="h-6 w-6 text-kb-subtle" aria-hidden="true" />
+              <p className="text-xs text-kb-muted">
                 No messages yet. Start the match conversation!
               </p>
             </div>
@@ -273,32 +272,32 @@ export function FanChatPanel({
               return (
                 <div
                   key={msg.id}
-                  className={`flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs ${
+                  className={`flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-xs ${
                     isOwn
-                      ? 'bg-[#10B981]/10 border-[#10B981]/30'
-                      : 'bg-[#172033] border-[#1F2937]'
+                      ? 'bg-kb-primary-soft border-kb-primary/35'
+                      : 'bg-kb-elevated border-kb-border'
                   }`}
                 >
                   <div
                     aria-hidden="true"
-                    className="h-7 w-7 rounded-full bg-[#111827] border border-[#1F2937] flex items-center justify-center text-[10px] font-bold text-[#10B981] shrink-0"
+                    className="h-7 w-7 rounded-full bg-kb-surface border border-kb-border flex items-center justify-center text-[10px] font-bold text-kb-primary shrink-0"
                   >
                     {getInitials(msg.displayName)}
                   </div>
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#F8FAFC] truncate">
+                      <span className="font-semibold text-kb-text truncate">
                         {msg.displayName}
                         {isOwn ? ' (You)' : ''}
                       </span>
                       <time
                         dateTime={msg.createdAt}
-                        className="text-[10px] text-[#64748B] tabular-nums shrink-0"
+                        className="text-[10px] text-kb-subtle tabular-nums shrink-0"
                       >
                         {formatMessageTime(msg.createdAt)}
                       </time>
                     </div>
-                    <p className="text-[#E2E8F0] break-words whitespace-pre-wrap leading-relaxed">
+                    <p className="text-kb-body break-words whitespace-pre-wrap leading-relaxed">
                       {msg.text}
                     </p>
                   </div>
@@ -318,7 +317,7 @@ export function FanChatPanel({
               isNearBottomRef.current = true;
               setShowNewIndicator(false);
             }}
-            className="absolute bottom-3 right-4 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#10B981] text-[#090E17] shadow-lg cursor-pointer"
+            className="absolute bottom-3 right-4 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-kb-primary text-kb-on-primary shadow-lg cursor-pointer"
           >
             <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
             New messages
@@ -327,34 +326,34 @@ export function FanChatPanel({
       </div>
 
       {/* Composer */}
-      <div className="p-4 sm:px-5 border-t border-[#1F2937] bg-[#0F1624] space-y-2.5">
+      <div className="p-4 sm:px-5 border-t border-kb-border bg-kb-bg/60 space-y-2.5">
         {connectionStatus === 'offline' ? (
-          <div className="flex items-center gap-2 text-xs text-[#FDE68A]">
-            <Lock className="h-4 w-4 text-[#F59E0B] shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-2 text-xs text-kb-warning-text">
+            <Lock className="h-4 w-4 text-kb-warning shrink-0" aria-hidden="true" />
             <span>Fan chat submission is unavailable while offline.</span>
           </div>
         ) : !user ? (
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-            <span className="text-[#94A3B8]">Sign in as a fan to join live match chat.</span>
+            <span className="text-kb-muted">Sign in as a fan to join live match chat.</span>
             <div className="flex items-center gap-2">
               <Link
                 to="/login"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold bg-[#10B981] hover:bg-[#059669] text-[#090E17] transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold bg-kb-primary hover:bg-kb-primary-hover text-kb-on-primary transition-colors"
               >
                 <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
                 Login
               </Link>
               <Link
                 to="/signup"
-                className="inline-flex items-center px-3 py-1.5 rounded-lg font-medium bg-[#172033] hover:bg-[#1F2937] text-[#F8FAFC] border border-[#1F2937] transition-colors"
+                className="inline-flex items-center px-3 py-1.5 rounded-lg font-medium bg-kb-elevated hover:border-kb-strong text-kb-text border border-kb-border transition-colors"
               >
                 Signup
               </Link>
             </div>
           </div>
         ) : !isFan ? (
-          <div className="flex items-center gap-2 text-xs text-[#94A3B8]">
-            <Lock className="h-4 w-4 text-[#F59E0B] shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-2 text-xs text-kb-muted">
+            <Lock className="h-4 w-4 text-kb-warning shrink-0" aria-hidden="true" />
             <span>Chat posting is restricted to fan accounts.</span>
           </div>
         ) : (
@@ -362,9 +361,9 @@ export function FanChatPanel({
             {submitError && (
               <div
                 role="alert"
-                className="rounded-lg border border-[#F43F5E]/30 bg-[#F43F5E]/10 px-3 py-2 text-xs text-[#F8FAFC] flex items-center gap-2"
+                className="rounded-xl border border-kb-danger/35 bg-kb-danger-soft px-3 py-2 text-xs text-kb-text flex items-center gap-2"
               >
-                <AlertCircle className="h-3.5 w-3.5 text-[#F43F5E] shrink-0" aria-hidden="true" />
+                <AlertCircle className="h-3.5 w-3.5 text-kb-danger shrink-0" aria-hidden="true" />
                 <span>{submitError}</span>
               </div>
             )}
@@ -384,17 +383,20 @@ export function FanChatPanel({
                 placeholder="Share your match reaction..."
                 disabled={mutation.isPending}
                 maxLength={320}
-                className="flex-1 min-w-0 rounded-lg border border-[#1F2937] bg-[#111827] px-3 py-2 text-xs sm:text-sm text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#10B981]"
+                className="flex-1 min-w-0 rounded-xl border border-kb-border bg-kb-surface px-3.5 py-2 text-xs sm:text-sm text-kb-text placeholder:text-kb-subtle focus:outline-none focus:border-kb-primary"
               />
               <button
                 type="submit"
                 disabled={mutation.isPending || isOverLimit || draft.trim().length === 0}
                 aria-label={mutation.isPending ? 'Checking message' : 'Send message'}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#10B981] hover:bg-[#059669] disabled:opacity-50 disabled:cursor-not-allowed px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#090E17] transition-colors cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-kb-primary hover:bg-kb-primary-hover disabled:opacity-50 disabled:cursor-not-allowed px-3.5 py-2 text-xs sm:text-sm font-semibold text-kb-on-primary transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-kb-primary"
               >
                 {mutation.isPending ? (
                   <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+                      aria-hidden="true"
+                    />
                     Checking...
                   </>
                 ) : (
@@ -406,9 +408,9 @@ export function FanChatPanel({
               </button>
             </div>
 
-            <div className="flex items-center justify-between text-[11px] text-[#64748B]">
+            <div className="flex items-center justify-between text-[11px] text-kb-subtle">
               <span>Messages are checked by AI moderation before posting.</span>
-              <span className={`tabular-nums ${isOverLimit ? 'text-[#F43F5E]' : ''}`}>
+              <span className={`tabular-nums ${isOverLimit ? 'text-kb-danger font-semibold' : ''}`}>
                 {charCount}/{MAX_CHAT_CHARS}
               </span>
             </div>

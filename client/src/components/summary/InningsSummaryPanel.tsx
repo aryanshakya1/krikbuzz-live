@@ -17,7 +17,11 @@ import type { InningsSummaryResponse, MatchData } from '../../types/api';
 
 function isInningsCompleted(match: MatchData, innings: 1 | 2): boolean {
   if (innings === 1) {
-    if (match.currentInnings === 2 || match.status === 'innings_break' || match.status === 'completed') {
+    if (
+      match.currentInnings === 2 ||
+      match.status === 'innings_break' ||
+      match.status === 'completed'
+    ) {
       return true;
     }
     const inn1 = match.inningsStats.find((s) => s.innings === 1);
@@ -114,22 +118,28 @@ export function InningsSummaryPanel({ match }: { match: MatchData }) {
   return (
     <section
       aria-labelledby="innings-summary-heading"
-      className="rounded-xl border border-[#1F2937] bg-[#111827] p-5 sm:p-6 space-y-5"
+      className="kb-card rounded-2xl border border-kb-border bg-kb-surface p-4 sm:p-6 space-y-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#1F2937]">
-        <div className="flex items-center gap-2">
-          <Award className="h-4 w-4 text-[#10B981]" aria-hidden="true" />
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-kb-border">
+        <div className="flex items-center gap-2.5">
+          <div className="h-8 w-8 rounded-lg bg-kb-primary-soft border border-kb-primary/35 flex items-center justify-center shrink-0">
+            <Award className="h-4 w-4 text-kb-primary" aria-hidden="true" />
+          </div>
           <div>
-            <h2 id="innings-summary-heading" className="text-base font-semibold text-[#F8FAFC]">
+            <h2 id="innings-summary-heading" className="text-base font-semibold text-kb-text">
               Innings Summary
             </h2>
-            <p className="text-xs text-[#94A3B8] mt-0.5">
+            <p className="text-xs text-kb-muted mt-0.5">
               Three verified match highlights for completed innings · Cycle #{match.cycle}
             </p>
           </div>
         </div>
 
-        <div className="inline-flex rounded-lg border border-[#1F2937] bg-[#0D1420] p-1" role="group" aria-label="Select innings">
+        <div
+          className="inline-flex rounded-xl border border-kb-border bg-kb-elevated p-1"
+          role="group"
+          aria-label="Select innings"
+        >
           {([1, 2] as const).map((inn) => {
             const active = selectedInnings === inn;
             return (
@@ -138,10 +148,10 @@ export function InningsSummaryPanel({ match }: { match: MatchData }) {
                 type="button"
                 onClick={() => setSelectedInnings(inn)}
                 aria-pressed={active}
-                className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#10B981] text-[#090E17] font-semibold'
-                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                    ? 'bg-kb-primary text-kb-on-primary font-semibold'
+                    : 'text-kb-muted hover:text-kb-text'
                 }`}
               >
                 Innings {inn}
@@ -152,23 +162,26 @@ export function InningsSummaryPanel({ match }: { match: MatchData }) {
       </div>
 
       {!completed ? (
-        <div className="rounded-lg border border-[#1F2937] bg-[#0D1420]/60 p-6 text-center space-y-2">
-          <Clock className="h-6 w-6 text-[#64748B] mx-auto" aria-hidden="true" />
-          <p className="text-xs sm:text-sm text-[#94A3B8]">
+        <div className="rounded-xl border border-kb-border bg-kb-bg/50 p-6 text-center space-y-2">
+          <Clock className="h-6 w-6 text-kb-subtle mx-auto" aria-hidden="true" />
+          <p className="text-xs sm:text-sm text-kb-muted">
             Innings {selectedInnings} is still in progress. The summary will be available automatically once the innings concludes.
           </p>
         </div>
       ) : summaryQuery.isLoading ? (
-        <div className="rounded-lg border border-[#1F2937] bg-[#0D1420]/60 p-6 flex items-center justify-center gap-2 text-xs text-[#94A3B8]">
-          <Loader2 className="h-4 w-4 animate-spin text-[#10B981]" aria-hidden="true" />
+        <div className="rounded-xl border border-kb-border bg-kb-bg/50 p-6 flex items-center justify-center gap-2 text-xs text-kb-muted">
+          <Loader2
+            className="h-4 w-4 animate-spin motion-reduce:animate-none text-kb-primary"
+            aria-hidden="true"
+          />
           Loading Innings {selectedInnings} summary...
         </div>
       ) : summaryQuery.isError ? (
         <div
           role="alert"
-          className="rounded-lg border border-[#F43F5E]/30 bg-[#F43F5E]/10 p-4 text-xs text-[#F8FAFC] flex items-center gap-2"
+          className="rounded-xl border border-kb-danger/35 bg-kb-danger-soft p-4 text-xs text-kb-text flex items-center gap-2"
         >
-          <AlertCircle className="h-4 w-4 text-[#F43F5E] shrink-0" aria-hidden="true" />
+          <AlertCircle className="h-4 w-4 text-kb-danger shrink-0" aria-hidden="true" />
           <span>
             {summaryQuery.error instanceof Error
               ? summaryQuery.error.message
@@ -177,20 +190,19 @@ export function InningsSummaryPanel({ match }: { match: MatchData }) {
         </div>
       ) : summary ? (
         <div className="space-y-4">
-          {/* Score & Mode Header */}
-          <div className="rounded-lg border border-[#1F2937] bg-[#172033] p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-xl border border-kb-border bg-kb-elevated p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1">
-              <div className="text-xs text-[#94A3B8]">
+              <div className="text-xs text-kb-muted">
                 {summary.team} vs {summary.bowlingTeam} · Innings {summary.innings}
               </div>
-              <div className="text-lg sm:text-xl font-bold text-[#F8FAFC] tabular-nums">
+              <div className="text-lg sm:text-xl font-bold text-kb-text tabular-nums">
                 {summary.score.runs}/{summary.score.wickets}{' '}
-                <span className="text-xs sm:text-sm font-normal text-[#94A3B8]">
+                <span className="text-xs sm:text-sm font-normal text-kb-muted">
                   ({summary.score.overs} ov · RR {summary.score.runRate})
                 </span>
               </div>
               {summary.target !== null && (
-                <div className="text-xs text-[#94A3B8] tabular-nums">
+                <div className="text-xs text-kb-muted tabular-nums">
                   Target: {summary.target}
                   {summary.result ? ` · ${summary.result}` : ''}
                 </div>
@@ -199,18 +211,18 @@ export function InningsSummaryPanel({ match }: { match: MatchData }) {
 
             <div className="flex items-center gap-2 flex-wrap">
               {summary.summaryMode === 'gemini_grounded' ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#10B981]/15 text-[#10B981] text-[11px] font-medium">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-kb-primary-soft text-kb-primary text-[11px] font-semibold">
                   <Sparkles className="h-3 w-3" aria-hidden="true" />
                   Gemini Grounded
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#1E293B] text-[#E2E8F0] text-[11px] font-medium">
-                  <CheckCircle2 className="h-3 w-3 text-[#94A3B8]" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-kb-surface border border-kb-border text-kb-body text-[11px] font-medium">
+                  <CheckCircle2 className="h-3 w-3 text-kb-muted" aria-hidden="true" />
                   Deterministic Summary
                 </span>
               )}
               {summary.cached && (
-                <span className="px-2 py-0.5 rounded bg-[#111827] border border-[#1F2937] text-[11px] text-[#94A3B8]">
+                <span className="px-2 py-0.5 rounded bg-kb-surface border border-kb-border text-[11px] text-kb-muted">
                   Cached
                 </span>
               )}
@@ -220,48 +232,46 @@ export function InningsSummaryPanel({ match }: { match: MatchData }) {
           {errorMsg && (
             <div
               role="alert"
-              className="rounded-lg border border-[#F43F5E]/30 bg-[#F43F5E]/10 px-3 py-2 text-xs text-[#F8FAFC] flex items-center gap-2"
+              className="rounded-xl border border-kb-danger/35 bg-kb-danger-soft px-3 py-2 text-xs text-kb-text flex items-center gap-2"
             >
-              <AlertCircle className="h-3.5 w-3.5 text-[#F43F5E] shrink-0" aria-hidden="true" />
+              <AlertCircle className="h-3.5 w-3.5 text-kb-danger shrink-0" aria-hidden="true" />
               <span>{errorMsg}</span>
             </div>
           )}
 
-          {/* Three Verified Highlights */}
           <div className="grid grid-cols-1 gap-3">
             {summary.highlights.map((h, idx) => (
               <article
                 key={h.id}
-                className="rounded-lg border border-[#1F2937] bg-[#0D1420]/70 p-4 space-y-1.5"
+                className="rounded-xl border border-kb-border bg-kb-bg/50 p-4 space-y-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#10B981]">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-kb-primary">
                     {idx + 1}. {h.title}
                   </h3>
-                  <span className="px-2 py-0.5 rounded bg-[#111827] border border-[#1F2937] text-[10px] text-[#94A3B8]">
+                  <span className="px-2 py-0.5 rounded bg-kb-surface border border-kb-border text-[10px] text-kb-muted">
                     {h.source}
                   </span>
                 </div>
-                <p className="text-xs sm:text-sm text-[#E2E8F0] leading-relaxed">{h.text}</p>
+                <p className="text-xs sm:text-sm text-kb-body leading-relaxed">{h.text}</p>
               </article>
             ))}
           </div>
 
-          {/* On-Demand AI Enhancement Action */}
           {summary.summaryMode !== 'gemini_grounded' && (
-            <div className="pt-2 border-t border-[#1F2937] flex flex-wrap items-center justify-between gap-3">
+            <div className="pt-3 border-t border-kb-border flex flex-wrap items-center justify-between gap-3">
               {isOffline ? (
-                <span className="text-xs text-[#FDE68A]">
+                <span className="text-xs text-kb-warning-text">
                   AI summary generation is unavailable while offline.
                 </span>
               ) : !user ? (
                 <>
-                  <span className="text-xs text-[#94A3B8]">
+                  <span className="text-xs text-kb-muted">
                     Sign in to generate Gemini-ranked highlights for this innings.
                   </span>
                   <Link
                     to="/login"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#10B981] hover:bg-[#059669] text-[#090E17] transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-kb-primary hover:bg-kb-primary-hover text-kb-on-primary transition-colors"
                   >
                     <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
                     Login
@@ -269,18 +279,21 @@ export function InningsSummaryPanel({ match }: { match: MatchData }) {
                 </>
               ) : (
                 <>
-                  <span className="text-xs text-[#94A3B8]">
+                  <span className="text-xs text-kb-muted">
                     Enhance highlight selection with Gemini AI (persisted for all fans).
                   </span>
                   <button
                     type="button"
                     onClick={handleGenerate}
                     disabled={generateMutation.isPending}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#10B981] hover:bg-[#059669] disabled:opacity-50 disabled:cursor-not-allowed px-3.5 py-2 text-xs font-semibold text-[#090E17] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-kb-primary hover:bg-kb-primary-hover disabled:opacity-50 disabled:cursor-not-allowed px-3.5 py-2 text-xs font-semibold text-kb-on-primary transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-kb-primary"
                   >
                     {generateMutation.isPending ? (
                       <>
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        <Loader2
+                          className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+                          aria-hidden="true"
+                        />
                         Generating...
                       </>
                     ) : (

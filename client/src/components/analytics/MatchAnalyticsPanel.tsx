@@ -11,6 +11,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useTheme } from '../../context/ThemeContext';
 import type { InningsAnalytics, MatchData } from '../../types/api';
 
 export function MatchAnalyticsPanel({
@@ -20,6 +21,9 @@ export function MatchAnalyticsPanel({
   match: MatchData;
   analytics: { cycle: number; innings: InningsAnalytics[] };
 }) {
+  const { definition } = useTheme();
+  const chart = definition.chart;
+
   const currentInnAnalytics =
     analytics.innings.find((inn) => inn.innings === match.currentInnings) ?? analytics.innings[0];
 
@@ -41,7 +45,7 @@ export function MatchAnalyticsPanel({
 
   if (!currentInnAnalytics || currentInnAnalytics.overs.length === 0) {
     return (
-      <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-6 text-sm text-[#94A3B8]">
+      <div className="kb-card rounded-2xl border border-kb-border bg-kb-surface p-6 text-sm text-kb-muted">
         Match analytics will appear once the first deliveries are recorded in this match.
       </div>
     );
@@ -73,25 +77,24 @@ export function MatchAnalyticsPanel({
 
   return (
     <section aria-labelledby="analytics-heading" className="space-y-6">
-      {/* Unique, non-redundant analytics summary cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-4">
-          <span className="text-xs text-[#94A3B8] block">Boundary Run Share</span>
-          <span className="text-xl font-bold tabular-nums text-[#10B981] mt-1 block">
+        <div className="kb-card rounded-2xl border border-kb-border bg-kb-surface p-4">
+          <span className="text-xs text-kb-muted block">Boundary Run Share</span>
+          <span className="text-xl font-bold tabular-nums text-kb-primary mt-1 block">
             {boundaryRunPct}%
           </span>
-          <span className="text-[11px] text-[#64748B] tabular-nums">
+          <span className="text-[11px] text-kb-subtle tabular-nums">
             {boundaryRuns} of {totalInningsRuns} runs ({currentInnAnalytics.totalFours}x4 ·{' '}
             {currentInnAnalytics.totalSixes}x6)
           </span>
         </div>
 
-        <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-4">
-          <span className="text-xs text-[#94A3B8] block">Highest-Scoring Over</span>
-          <span className="text-xl font-bold tabular-nums text-[#F8FAFC] mt-1 block">
+        <div className="kb-card rounded-2xl border border-kb-border bg-kb-surface p-4">
+          <span className="text-xs text-kb-muted block">Highest-Scoring Over</span>
+          <span className="text-xl font-bold tabular-nums text-kb-text mt-1 block">
             {bestOver.runs} runs
           </span>
-          <span className="text-[11px] text-[#64748B] tabular-nums">
+          <span className="text-[11px] text-kb-subtle tabular-nums">
             Over {bestOver.over} (
             {bestOver.legalBalls >= 6
               ? 'Completed'
@@ -102,12 +105,12 @@ export function MatchAnalyticsPanel({
           </span>
         </div>
 
-        <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-4">
-          <span className="text-xs text-[#94A3B8] block">Over Status</span>
-          <span className="text-xl font-bold tabular-nums text-[#38BDF8] mt-1 block">
+        <div className="kb-card rounded-2xl border border-kb-border bg-kb-surface p-4">
+          <span className="text-xs text-kb-muted block">Over Status</span>
+          <span className="text-xl font-bold tabular-nums text-kb-info mt-1 block">
             {completedOversCount} / 20
           </span>
-          <span className="text-[11px] text-[#64748B]">
+          <span className="text-[11px] text-kb-subtle">
             {hasActiveIncompleteOver
               ? 'Active over in progress'
               : endedMidOver
@@ -118,23 +121,31 @@ export function MatchAnalyticsPanel({
       </div>
 
       {/* Runs Per Over Chart */}
-      <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-4 sm:p-6">
+      <div className="kb-card rounded-2xl border border-kb-border bg-kb-surface p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div>
-            <h2 id="analytics-heading" className="text-base font-semibold text-[#F8FAFC]">
+            <h2 id="analytics-heading" className="text-base font-semibold text-kb-text">
               Runs Per Over (Innings {currentInnAnalytics.innings})
             </h2>
-            <p className="text-xs text-[#94A3B8] mt-0.5">
+            <p className="text-xs text-kb-muted mt-0.5">
               Match {analytics.cycle} · Completed overs vs current over
             </p>
           </div>
-          <div className="flex items-center gap-3 text-[11px] text-[#94A3B8]">
+          <div className="flex items-center gap-3 text-[11px] text-kb-muted">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#10B981]" aria-hidden="true" />
+              <span
+                className="h-2.5 w-2.5 rounded-sm"
+                style={{ backgroundColor: chart.series1 }}
+                aria-hidden="true"
+              />
               Completed
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#F59E0B]" aria-hidden="true" />
+              <span
+                className="h-2.5 w-2.5 rounded-sm"
+                style={{ backgroundColor: chart.inProgress }}
+                aria-hidden="true"
+              />
               In Progress
             </span>
           </div>
@@ -143,23 +154,25 @@ export function MatchAnalyticsPanel({
         <div className="h-56 sm:h-64 w-full" aria-label="Runs per over bar chart">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={currentInnAnalytics.overs}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1F2937" />
+              <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} />
               <XAxis
                 dataKey="over"
-                stroke="#94A3B8"
+                stroke={chart.axis}
                 fontSize={12}
                 tickFormatter={(v) => `Ov ${v}`}
               />
-              <YAxis stroke="#94A3B8" fontSize={12} allowDecimals={false} />
+              <YAxis stroke={chart.axis} fontSize={12} allowDecimals={false} />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#172033',
-                  borderColor: '#1F2937',
-                  color: '#F8FAFC',
-                  borderRadius: '0.5rem',
+                  backgroundColor: chart.tooltipBg,
+                  borderColor: chart.tooltipBorder,
+                  color: chart.tooltipText,
+                  borderRadius: '0.75rem',
                 }}
                 formatter={(value, _name, props) => {
-                  const payload = props?.payload as { over?: number; legalBalls?: number } | undefined;
+                  const payload = props?.payload as
+                    | { over?: number; legalBalls?: number }
+                    | undefined;
                   const isCompleted = (payload?.legalBalls ?? 0) >= 6;
                   const isActive =
                     inningsActive && !isCompleted && payload?.over === lastOverNumber;
@@ -172,11 +185,11 @@ export function MatchAnalyticsPanel({
                 }}
                 labelFormatter={(label) => `Over ${label}`}
               />
-              <Bar dataKey="runs" name="Runs" radius={[4, 4, 0, 0]}>
+              <Bar dataKey="runs" name="Runs" radius={[5, 5, 0, 0]}>
                 {currentInnAnalytics.overs.map((entry) => (
                   <Cell
                     key={`over-${entry.over}`}
-                    fill={entry.legalBalls >= 6 ? '#10B981' : '#F59E0B'}
+                    fill={entry.legalBalls >= 6 ? chart.series1 : chart.inProgress}
                   />
                 ))}
               </Bar>
@@ -186,35 +199,35 @@ export function MatchAnalyticsPanel({
       </div>
 
       {/* Cumulative Progression / Innings Comparison */}
-      <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-4 sm:p-6">
-        <h3 className="text-base font-semibold text-[#F8FAFC]">
+      <div className="kb-card rounded-2xl border border-kb-border bg-kb-surface p-4 sm:p-6">
+        <h3 className="text-base font-semibold text-kb-text">
           Cumulative Runs Progression {inn2 ? '· Innings Comparison' : ''}
         </h3>
-        <p className="text-xs text-[#94A3B8] mt-0.5 mb-4">
+        <p className="text-xs text-kb-muted mt-0.5 mb-4">
           Total score progression across overs in Match {analytics.cycle}
         </p>
         <div className="h-56 sm:h-64 w-full" aria-label="Cumulative runs progression line chart">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={comparisonData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1F2937" />
-              <XAxis dataKey="over" stroke="#94A3B8" fontSize={12} />
-              <YAxis stroke="#94A3B8" fontSize={12} allowDecimals={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} />
+              <XAxis dataKey="over" stroke={chart.axis} fontSize={12} />
+              <YAxis stroke={chart.axis} fontSize={12} allowDecimals={false} />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#172033',
-                  borderColor: '#1F2937',
-                  color: '#F8FAFC',
-                  borderRadius: '0.5rem',
+                  backgroundColor: chart.tooltipBg,
+                  borderColor: chart.tooltipBorder,
+                  color: chart.tooltipText,
+                  borderRadius: '0.75rem',
                 }}
               />
-              <Legend />
+              <Legend wrapperStyle={{ color: chart.axis }} />
               {inn1 && (
                 <Line
                   type="monotone"
                   dataKey="inn1"
                   name={`${match.teams.home.shortName} (Inn 1)`}
-                  stroke="#10B981"
-                  strokeWidth={2}
+                  stroke={chart.series1}
+                  strokeWidth={2.5}
                   dot={{ r: 3 }}
                   connectNulls={false}
                 />
@@ -224,8 +237,8 @@ export function MatchAnalyticsPanel({
                   type="monotone"
                   dataKey="inn2"
                   name={`${match.teams.away.shortName} (Inn 2)`}
-                  stroke="#38BDF8"
-                  strokeWidth={2}
+                  stroke={chart.series2}
+                  strokeWidth={2.5}
                   dot={{ r: 3 }}
                   connectNulls={false}
                 />
