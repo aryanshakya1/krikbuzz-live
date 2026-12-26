@@ -14,6 +14,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useIsOffline } from '../../hooks/useIsOffline';
 import { fetchInningsSummary, generateInningsSummary } from '../../services/api';
 import type { InningsSummaryResponse, MatchData } from '../../types/api';
+import { TeamLogo } from '../branding/TeamLogo';
 
 function isInningsCompleted(match: MatchData, innings: 1 | 2): boolean {
   if (innings === 1) {
@@ -191,22 +192,33 @@ export function InningsSummaryPanel({ match }: { match: MatchData }) {
       ) : summary ? (
         <div className="space-y-4">
           <div className="rounded-xl border border-kb-border bg-kb-elevated p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-1">
-              <div className="text-xs text-kb-muted">
-                {summary.team} vs {summary.bowlingTeam} · Innings {summary.innings}
-              </div>
-              <div className="text-lg sm:text-xl font-bold text-kb-text tabular-nums">
-                {summary.score.runs}/{summary.score.wickets}{' '}
-                <span className="text-xs sm:text-sm font-normal text-kb-muted">
-                  ({summary.score.overs} ov · RR {summary.score.runRate})
-                </span>
-              </div>
-              {summary.target !== null && (
-                <div className="text-xs text-kb-muted tabular-nums">
-                  Target: {summary.target}
-                  {summary.result ? ` · ${summary.result}` : ''}
+            <div className="flex items-center gap-3">
+              <TeamLogo
+                shortName={
+                  summary.team === match.teams.home.name
+                    ? match.teams.home.shortName
+                    : match.teams.away.shortName
+                }
+                size="lg"
+                isActive
+              />
+              <div className="space-y-1">
+                <div className="text-xs text-kb-muted">
+                  {summary.team} vs {summary.bowlingTeam} · Innings {summary.innings}
                 </div>
-              )}
+                <div className="text-lg sm:text-xl font-bold text-kb-text tabular-nums">
+                  {summary.score.runs}/{summary.score.wickets}{' '}
+                  <span className="text-xs sm:text-sm font-normal text-kb-muted">
+                    ({summary.score.overs} ov · RR {summary.score.runRate})
+                  </span>
+                </div>
+                {summary.target !== null && (
+                  <div className="text-xs text-kb-muted tabular-nums">
+                    Target: {summary.target}
+                    {summary.result ? ` · ${summary.result}` : ''}
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">

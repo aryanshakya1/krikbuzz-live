@@ -7,7 +7,6 @@ import {
   LogIn,
   LogOut,
   Menu,
-  Radio,
   RefreshCw,
   Shield,
   Sparkles,
@@ -22,6 +21,7 @@ import { useSharedMatchStream } from '../context/MatchStreamContext';
 import type { ConnectionStatus } from '../hooks/useMatchStream';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import { usePushNotifications } from '../hooks/usePushNotifications';
+import { BrandLogo } from './branding/BrandLogo';
 import { ThemeSelector } from './ThemeSelector';
 
 function getInitials(name: string): string {
@@ -107,9 +107,7 @@ export function Navbar() {
           to="/"
           className="flex items-center gap-2.5 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kb-primary rounded-lg"
         >
-          <div className="h-9 w-9 rounded-xl bg-kb-primary-soft border border-kb-primary/35 flex items-center justify-center shrink-0">
-            <Radio className="h-5 w-5 text-kb-primary" aria-hidden="true" />
-          </div>
+          <BrandLogo size="md" />
           <div className="min-w-0">
             <span className="block text-base sm:text-lg font-bold tracking-tight text-kb-text truncate font-['Space_Grotesk']">
               Krikbuzz Live

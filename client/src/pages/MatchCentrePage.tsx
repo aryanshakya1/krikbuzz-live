@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { AskMatchPanel } from '../components/ai/AskMatchPanel';
 import { MatchAnalyticsPanel } from '../components/analytics/MatchAnalyticsPanel';
+import { BrandLogo } from '../components/branding/BrandLogo';
 import { FanChatPanel } from '../components/chat/FanChatPanel';
 import { BallFeedPanel } from '../components/commentary/BallFeedPanel';
 import { LeaderboardPanel } from '../components/leaderboard/LeaderboardPanel';
@@ -62,15 +63,19 @@ export function MatchCentrePage() {
 
   if (!match && (connectionStatus === 'connecting' || connectionStatus === 'synchronizing')) {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-        <div className="rounded-2xl border border-kb-border bg-kb-surface p-6 animate-pulse motion-reduce:animate-none space-y-4">
-          <div className="h-4 w-40 bg-kb-elevated rounded" />
-          <div className="h-12 w-64 bg-kb-elevated rounded" />
-          <div className="h-4 w-full bg-kb-elevated rounded" />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-5">
+        <div className="rounded-2xl border border-kb-border bg-kb-surface p-6 flex items-center gap-3">
+          <BrandLogo size="lg" className="animate-pulse motion-reduce:animate-none" />
+          <div className="space-y-1.5">
+            <p className="text-sm font-semibold text-kb-text">Connecting to Krikbuzz Live</p>
+            <p className="text-xs text-kb-muted">
+              Synchronizing latest authoritative match state and ball stream...
+            </p>
+          </div>
         </div>
-        <div className="rounded-2xl border border-kb-border bg-kb-surface p-6 animate-pulse motion-reduce:animate-none space-y-3">
+        <div className="rounded-2xl border border-kb-border bg-kb-surface p-5 animate-pulse motion-reduce:animate-none space-y-3">
           <div className="h-4 w-48 bg-kb-elevated rounded" />
-          <div className="h-20 w-full bg-kb-elevated rounded" />
+          <div className="h-16 w-full bg-kb-elevated rounded" />
         </div>
       </div>
     );
@@ -120,7 +125,7 @@ export function MatchCentrePage() {
   const recentOvers = currentInnAnalytics?.overs.slice(-4) ?? [];
 
   return (
-    <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-6">
+    <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-3 sm:py-5 space-y-4 sm:space-y-5">
       {(isOffline || connectionStatus === 'reconnecting' || isUsingCachedSnapshot) && (
         <div
           role="status"
@@ -181,7 +186,14 @@ export function MatchCentrePage() {
               aria-selected={isSelected}
               aria-controls={`panel-${tab.id}`}
               tabIndex={isSelected ? 0 : -1}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={(e) => {
+                setActiveTab(tab.id);
+                e.currentTarget.scrollIntoView?.({
+                  behavior: 'smooth',
+                  inline: 'nearest',
+                  block: 'nearest',
+                });
+              }}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
               className={`inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kb-primary ${
                 isSelected

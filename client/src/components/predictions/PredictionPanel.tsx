@@ -107,9 +107,29 @@ export function PredictionPanel({
           </span>
         </div>
       ) : !user ? (
-        <div className="rounded-xl border border-kb-border bg-kb-elevated p-4 space-y-3 text-sm">
+        <div className="rounded-xl border border-kb-border bg-kb-elevated p-3.5 space-y-3 text-sm">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] text-kb-muted">
+              <span className="font-medium text-kb-text">Preview Run Ranges</span>
+              <span>Sign in required</span>
+            </div>
+            <div className="grid grid-cols-3 gap-2" aria-hidden="true">
+              {BUCKETS.map((b) => (
+                <div
+                  key={b.value}
+                  className="rounded-xl border border-kb-border bg-kb-surface/70 px-2 py-2 text-center opacity-80"
+                >
+                  <span className="block text-sm font-bold tabular-nums text-kb-text">
+                    {b.label}
+                  </span>
+                  <span className="block text-[10px] text-kb-muted mt-0.5">{b.hint}</span>
+                </div>
+              ))}
+            </div>
+          </div>
           <p className="text-kb-muted text-xs leading-relaxed">
-            Sign in as a fan to predict runs in upcoming overs and climb the live leaderboard.
+            Predict runs in the upcoming over to earn <strong className="text-kb-primary">+10 exact</strong> or{' '}
+            <strong className="text-kb-info">+3 adjacent</strong> points. Sign in as a fan to participate.
           </p>
           <div className="flex items-center gap-2">
             <Link

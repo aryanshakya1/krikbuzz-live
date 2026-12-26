@@ -346,4 +346,34 @@ describe('Phase 3D — Dynamic Factual Ball-by-Ball Commentary', () => {
     // Every category produces rich distinct outputs across probes
     expect(reached.size).toBeGreaterThanOrEqual(400);
   });
+
+  it('uses natural cricket dismissal grammar and avoids attributing run-outs to the bowler', () => {
+    const dismissalProbes = [
+      makeBall({ wicket: { isWicket: true, kind: 'bowled', playerOut: 'V. Kohli' }, bowler: 'J. Bumrah' }),
+      makeBall({ wicket: { isWicket: true, kind: 'caught', playerOut: 'V. Kohli' }, bowler: 'J. Bumrah' }),
+      makeBall({ wicket: { isWicket: true, kind: 'lbw', playerOut: 'V. Kohli' }, bowler: 'J. Bumrah' }),
+    ];
+
+    for (const base of dismissalProbes) {
+      for (let seq = 1; seq <= 80; seq += 1) {
+        const text = generateBallCommentary({ ...base, seq });
+        expect(text).not.toMatch(/Dismissed bowled!|is dismissed caught|is dismissed off|is dismissed LBW/i);
+      }
+    }
+
+    // Run-outs (normal & free hit) must not claim bowler dismissed batter or emit awkward grammar
+    for (const isFreeHit of [false, true]) {
+      for (let seq = 1; seq <= 60; seq += 1) {
+        const text = generateBallCommentary(
+          makeBall({
+            seq,
+            isFreeHit,
+            wicket: { isWicket: true, kind: 'run_out', playerOut: 'V. Kohli' },
+            bowler: 'J. Bumrah',
+          }),
+        );
+        expect(text).not.toMatch(/is dismissed run out|falls via run out on .* delivery|is dismissed on .* delivery/i);
+      }
+    }
+  });
 });

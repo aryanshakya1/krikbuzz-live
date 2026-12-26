@@ -2,8 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { Flag, Trophy, WifiOff, Zap } from 'lucide-react';
 import type { ConnectionStatus } from '../../hooks/useMatchStream';
 import type { BallData, MatchData, RecentBallSummary } from '../../types/api';
+import { getDeliveryBadgeClasses } from '../../utils/cricketNotation';
+import { TeamLogo } from '../branding/TeamLogo';
 
-function toRecentSummary(ball: BallData): RecentBallSummary {
+interface DetailedRecentBall extends RecentBallSummary {
+  battingRuns: number;
+  isExtra: boolean;
+}
+
+function toRecentSummary(ball: BallData): DetailedRecentBall {
+  const isExtra = ball.extraType === 'wide' || ball.extraType === 'no_ball';
   let label = String(ball.battingRuns);
   if (ball.wicket.isWicket) {
     label = 'W';
@@ -17,7 +25,16 @@ function toRecentSummary(ball: BallData): RecentBallSummary {
     label,
     isWicket: ball.wicket.isWicket,
     isBoundary: ball.battingRuns === 4 || ball.battingRuns === 6,
+    battingRuns: ball.battingRuns,
+    isExtra,
   };
+}
+
+function toDetailedFromMatchRecent(b: RecentBallSummary): DetailedRecentBall {
+  const isExtra = b.label.includes('Wd') || b.label.includes('Nb');
+  const numeric = Number.parseInt(b.label, 10);
+  const battingRuns = Number.isNaN(numeric) ? 0 : numeric;
+  return { ...b, battingRuns, isExtra };
 }
 
 export function shouldAnimateLiveDelivery(params: {
@@ -33,20 +50,6 @@ export function shouldAnimateLiveDelivery(params: {
     return false;
   }
   return params.incomingSeq > params.previousSeq;
-}
-
-function TeamBadge({ shortName, isBatting }: { shortName: string; isBatting: boolean }) {
-  return (
-    <span
-      className={`inline-flex items-center justify-center h-9 w-9 sm:h-11 sm:w-11 rounded-xl font-bold text-[11px] sm:text-xs tracking-wider border shrink-0 font-['Space_Grotesk'] transition-colors ${
-        isBatting
-          ? 'bg-kb-primary-soft text-kb-primary border-kb-primary/40'
-          : 'bg-kb-elevated text-kb-muted border-kb-border'
-      }`}
-    >
-      {shortName}
-    </span>
-  );
 }
 
 function getHeroStatusBadge(
@@ -142,13 +145,13 @@ export function MatchHeroCard({
       : 0;
 
   // Derive recent deliveries strictly for the current cycle and current innings.
-  const inningsRecentBalls: RecentBallSummary[] = balls
+  const inningsRecentBalls: DetailedRecentBall[] = balls
     ? balls
         .filter((b) => b.cycle === match.cycle && b.innings === match.currentInnings)
         .slice(-12)
         .map(toRecentSummary)
     : match.currentInnings === 1
-      ? match.recentBalls
+      ? match.recentBalls.map(toDetailedFromMatchRecent)
       : [];
 
   const latestBall = inningsRecentBalls[inningsRecentBalls.length - 1] ?? null;
@@ -187,7 +190,14 @@ export function MatchHeroCard({
     if (connectionStatus === 'live' && !isUsingCachedSnapshot && incomingSeq !== null) {
       lastLiveSeqRef.current = incomingSeq;
     }
-  }, [latestBall?.seq, latestBall?.isWicket, latestBall?.isBoundary, match.cycle, connectionStatus, isUsingCachedSnapshot]);
+  }, [
+    latestBall?.seq,
+    latestBall?.isWicket,
+    latestBall?.isBoundary,
+    match.cycle,
+    connectionStatus,
+    isUsingCachedSnapshot,
+  ]);
 
   const badge = getHeroStatusBadge(match.status, connectionStatus, isUsingCachedSnapshot);
   const liveAnnouncement =
@@ -217,17 +227,17 @@ export function MatchHeroCard({
   return (
     <section
       aria-labelledby="scoreboard-heading"
-      className="kb-stadium-hero rounded-2xl border border-kb-border bg-kb-surface p-3.5 sm:p-6 transition-colors"
+      className="kb-stadium-hero rounded-2xl border border-kb-border bg-kb-surface p-3 sm:p-4 lg:p-5 transition-colors"
     >
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {liveAnnouncement}
       </div>
 
-      {/* Top status bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 pb-3 sm:pb-4 border-b border-kb-border">
+      {/* Compact top status strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-kb-border">
         <div className="flex items-center gap-2 flex-wrap min-w-0">
           <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-semibold border ${badge.className}`}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badge.className}`}
           >
             {badge.isOfflineLike ? (
               <WifiOff className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -239,148 +249,159 @@ export function MatchHeroCard({
             )}
             {badge.label}
           </span>
-          <span className="text-[11px] sm:text-xs text-kb-muted font-medium truncate">
+          <span className="text-[11px] text-kb-muted font-medium truncate">
             Simulated {match.format} Match · Match {match.cycle} · Inn {match.currentInnings}/2
           </span>
           {match.freeHit && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-kb-warning-soft text-kb-warning-text border border-kb-warning/35 text-[11px] font-semibold">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-kb-warning-soft text-kb-warning-text border border-kb-warning/35 text-[10px] font-semibold">
               <Zap className="h-3 w-3" aria-hidden="true" />
               FREE HIT
             </span>
           )}
         </div>
 
-        <div className="text-[11px] sm:text-xs text-kb-muted tabular-nums shrink-0">
+        <div className="text-[11px] text-kb-muted tabular-nums shrink-0">
           <span className="text-kb-text font-semibold">{match.legalBalls}</span> / 120 balls
         </div>
       </div>
 
-      {/* Main score & crease */}
-      <div className="mt-3.5 sm:mt-5 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
-        <div className="lg:col-span-8 space-y-3 sm:space-y-4 min-w-0">
-          <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-3 min-w-0">
-            <TeamBadge shortName={batting.shortName} isBatting />
-            <div className="min-w-0 flex-1 sm:flex-initial">
-              <h1
-                id="scoreboard-heading"
-                className="text-xs sm:text-base font-semibold text-kb-text truncate"
-              >
-                {batting.name} <span className="text-kb-muted font-normal">vs</span> {bowling.name}
-              </h1>
-              {match.currentInnings === 2 && firstInnings && (
-                <p className="text-[11px] sm:text-xs text-kb-muted tabular-nums mt-0.5 truncate">
-                  1st Inn: {match.teams[firstInnings.battingTeam].shortName}{' '}
-                  {firstInnings.runs}/{firstInnings.wickets} (
-                  {Math.floor(firstInnings.legalBalls / 6)}.{firstInnings.legalBalls % 6} ov)
-                </p>
-              )}
-            </div>
-            <TeamBadge shortName={bowling.shortName} isBatting={false} />
+      {/* Compact Main Scoreboard Grid */}
+      <div className="mt-3 grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 items-center">
+        {/* Left: Teams, Primary Score, Chase / Progress */}
+        <div className="lg:col-span-8 space-y-2.5 min-w-0">
+          <div className="space-y-1 min-w-0">
+            <h1
+              id="scoreboard-heading"
+              className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm font-semibold text-kb-text leading-tight"
+            >
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                <TeamLogo shortName={batting.shortName} size="md" isActive />
+                <span className="sm:hidden">{batting.shortName}</span>
+                <span className="hidden sm:inline">{batting.name}</span>
+              </span>
+              <span className="text-kb-muted font-normal">vs</span>
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                <TeamLogo shortName={bowling.shortName} size="md" />
+                <span className="sm:hidden">{bowling.shortName}</span>
+                <span className="hidden sm:inline">{bowling.name}</span>
+              </span>
+            </h1>
+            {match.currentInnings === 2 && firstInnings && (
+              <p className="text-[11px] text-kb-muted tabular-nums truncate">
+                1st Inn: {match.teams[firstInnings.battingTeam].shortName}{' '}
+                {firstInnings.runs}/{firstInnings.wickets} (
+                {Math.floor(firstInnings.legalBalls / 6)}.{firstInnings.legalBalls % 6} ov)
+              </p>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-baseline gap-2.5 sm:gap-3.5">
-            <span className="text-3xl sm:text-5xl font-bold tracking-tight text-kb-text tabular-nums font-['Space_Grotesk']">
-              {batting.shortName} {match.totalRuns}/{match.wickets}
-            </span>
-            <span className="text-base sm:text-xl text-kb-muted font-medium tabular-nums">
-              ({match.overs} ov)
-            </span>
+          {/* Primary Score Row + Inline Key Stats */}
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span className="text-3xl sm:text-4xl lg:text-[42px] leading-none font-bold tracking-tight text-kb-text tabular-nums font-['Space_Grotesk']">
+                {batting.shortName} {match.totalRuns}/{match.wickets}
+              </span>
+              <span className="text-sm sm:text-lg text-kb-muted font-medium tabular-nums">
+                ({match.overs} ov)
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="rounded-lg bg-kb-elevated border border-kb-border px-2.5 py-1 flex items-baseline gap-1.5">
+                <span className="text-[10px] uppercase tracking-wider text-kb-muted">CRR</span>
+                <span className="font-bold tabular-nums text-kb-text">
+                  {match.runRate.toFixed(2)}
+                </span>
+              </div>
+              <div className="rounded-lg bg-kb-elevated border border-kb-border px-2.5 py-1 flex items-baseline gap-1">
+                <span className="font-bold tabular-nums text-kb-text">{ballsRemaining}</span>
+                <span className="text-[10px] text-kb-muted whitespace-nowrap">
+                  {ballsRemaining === 1 ? 'ball' : 'balls'} left
+                </span>
+              </div>
+              {match.target !== null && (
+                <>
+                  <div className="rounded-lg bg-kb-elevated border border-kb-border px-2.5 py-1 flex items-baseline gap-1.5">
+                    <span className="text-[10px] uppercase tracking-wider text-kb-muted">Tgt</span>
+                    <span className="font-bold tabular-nums text-kb-text">{match.target}</span>
+                  </div>
+                  <div className="rounded-lg bg-kb-elevated border border-kb-border px-2.5 py-1 flex items-baseline gap-1.5">
+                    <span className="text-[10px] uppercase tracking-wider text-kb-muted">RRR</span>
+                    <span className="font-bold tabular-nums text-kb-info">
+                      {match.requiredRunRate !== null ? match.requiredRunRate.toFixed(2) : '—'}
+                    </span>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
 
           {match.result && (
-            <div className="rounded-xl border border-kb-primary/35 bg-kb-primary-soft px-3.5 py-2.5 flex items-center gap-2 text-xs sm:text-sm text-kb-primary font-semibold">
+            <div className="rounded-xl border border-kb-primary/35 bg-kb-primary-soft px-3 py-2 flex items-center gap-2 text-xs sm:text-sm text-kb-primary font-semibold">
               <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{match.result}</span>
             </div>
           )}
 
-          {/* Accurate Chase Progress Meter (2nd innings only) */}
-          {showChaseCard && (
-            <div className="rounded-xl border border-kb-border bg-kb-elevated/80 p-3 sm:p-3.5 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-kb-info tabular-nums">
-                  <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  {chaseStatusText}
-                </span>
-                <span className="text-[11px] text-kb-muted tabular-nums">
-                  {match.totalRuns} / {match.target} ({chaseProgressPct}%)
+          {/* Progress Bars (Compact) */}
+          <div className={`grid grid-cols-1 ${showChaseCard ? 'sm:grid-cols-2' : ''} gap-2.5`}>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] text-kb-muted tabular-nums">
+                <span>Innings Progress</span>
+                <span>
+                  {match.overs} / 20.0 ov ({inningsProgressPct}%)
                 </span>
               </div>
               <div
                 role="progressbar"
-                aria-label="Chase progress toward target"
+                aria-label="Innings over progress"
                 aria-valuemin={0}
-                aria-valuemax={match.target ?? 1}
-                aria-valuenow={Math.min(match.totalRuns, match.target ?? match.totalRuns)}
-                className="h-2 w-full rounded-full bg-kb-bg border border-kb-border overflow-hidden"
+                aria-valuemax={120}
+                aria-valuenow={match.legalBalls}
+                className="h-1.5 w-full rounded-full bg-kb-elevated border border-kb-border overflow-hidden"
               >
                 <div
-                  className="h-full bg-kb-info transition-all duration-300"
-                  style={{ width: `${chaseProgressPct}%` }}
+                  className="h-full bg-kb-primary transition-all duration-300"
+                  style={{ width: `${inningsProgressPct}%` }}
                 />
               </div>
             </div>
-          )}
 
-          {/* Authoritative Innings Progress Bar */}
-          <div className="space-y-1">
-            <div className="flex items-center justify-between text-[11px] text-kb-muted tabular-nums">
-              <span>Innings Progress</span>
-              <span>
-                {match.overs} / 20.0 ov ({inningsProgressPct}%)
-              </span>
-            </div>
-            <div
-              role="progressbar"
-              aria-label="Innings over progress"
-              aria-valuemin={0}
-              aria-valuemax={120}
-              aria-valuenow={match.legalBalls}
-              className="h-1.5 sm:h-2 w-full rounded-full bg-kb-elevated border border-kb-border overflow-hidden"
-            >
-              <div
-                className="h-full bg-kb-primary transition-all duration-300"
-                style={{ width: `${inningsProgressPct}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 text-sm">
-            <div className="rounded-xl bg-kb-elevated border border-kb-border px-3 py-2">
-              <span className="text-[11px] text-kb-muted block">Current RR</span>
-              <span className="font-bold tabular-nums text-kb-text">
-                {match.runRate.toFixed(2)}
-              </span>
-            </div>
-
-            <div className="rounded-xl bg-kb-elevated border border-kb-border px-3 py-2">
-              <span className="text-[11px] text-kb-muted block">Balls Remaining</span>
-              <span className="font-bold tabular-nums text-kb-text">{ballsRemaining}</span>
-            </div>
-
-            {match.target !== null && (
-              <>
-                <div className="rounded-xl bg-kb-elevated border border-kb-border px-3 py-2">
-                  <span className="text-[11px] text-kb-muted block">Target</span>
-                  <span className="font-bold tabular-nums text-kb-text">{match.target}</span>
-                </div>
-                <div className="rounded-xl bg-kb-elevated border border-kb-border px-3 py-2">
-                  <span className="text-[11px] text-kb-muted block">Required RR</span>
-                  <span className="font-bold tabular-nums text-kb-info">
-                    {match.requiredRunRate !== null ? match.requiredRunRate.toFixed(2) : '—'}
+            {showChaseCard && (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                  <span className="inline-flex items-center gap-1 font-semibold text-kb-info truncate">
+                    <Flag className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{chaseStatusText}</span>
+                  </span>
+                  <span className="text-kb-muted shrink-0">
+                    {match.totalRuns}/{match.target} ({chaseProgressPct}%)
                   </span>
                 </div>
-              </>
+                <div
+                  role="progressbar"
+                  aria-label="Chase progress toward target"
+                  aria-valuemin={0}
+                  aria-valuemax={match.target ?? 1}
+                  aria-valuenow={Math.min(match.totalRuns, match.target ?? match.totalRuns)}
+                  className="h-1.5 w-full rounded-full bg-kb-elevated border border-kb-border overflow-hidden"
+                >
+                  <div
+                    className="h-full bg-kb-info transition-all duration-300"
+                    style={{ width: `${chaseProgressPct}%` }}
+                  />
+                </div>
+              </div>
             )}
           </div>
         </div>
 
-        {/* At the Crease card */}
-        <div className="lg:col-span-4 rounded-xl border border-kb-border bg-kb-elevated p-3.5 sm:p-4 space-y-2.5 sm:space-y-3 text-xs sm:text-sm">
-          <div className="text-[11px] uppercase tracking-wider text-kb-muted font-semibold">
+        {/* Right: Compact At the Crease card */}
+        <div className="lg:col-span-4 rounded-xl border border-kb-border bg-kb-elevated p-3 space-y-2 text-xs">
+          <div className="text-[10px] uppercase tracking-wider text-kb-muted font-semibold">
             At the Crease
           </div>
-          <div className="space-y-1.5 sm:space-y-2">
+          <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-kb-text truncate">
                 {match.striker}{' '}
@@ -399,9 +420,9 @@ export function MatchHeroCard({
               </span>
             </div>
           </div>
-          <div className="pt-2.5 border-t border-kb-border flex items-center justify-between gap-2">
+          <div className="pt-2 border-t border-kb-border flex items-center justify-between gap-2">
             <span className="text-kb-muted truncate">Bowler: {match.currentBowler}</span>
-            <span className="tabular-nums text-xs font-semibold text-kb-text shrink-0">
+            <span className="tabular-nums font-semibold text-kb-text shrink-0">
               {bowlerStat
                 ? `${bowlerStat.wickets}/${bowlerStat.runsConceded} (${Math.floor(bowlerStat.legalBalls / 6)}.${bowlerStat.legalBalls % 6})`
                 : '0/0 (0.0)'}
@@ -410,9 +431,9 @@ export function MatchHeroCard({
         </div>
       </div>
 
-      {/* Recent deliveries strip */}
-      <div className="mt-3.5 sm:mt-5 pt-3 sm:pt-4 border-t border-kb-border flex flex-wrap items-center gap-1.5 sm:gap-2">
-        <span className="text-xs font-medium text-kb-muted mr-1">Recent:</span>
+      {/* Compact Recent Deliveries Strip */}
+      <div className="mt-3 pt-2.5 border-t border-kb-border flex flex-wrap items-center gap-1.5">
+        <span className="text-[11px] font-medium text-kb-muted mr-1">Recent:</span>
         {inningsRecentBalls.length === 0 ? (
           <span className="text-xs text-kb-subtle">
             Waiting for first delivery in Innings {match.currentInnings}...
@@ -420,7 +441,6 @@ export function MatchHeroCard({
         ) : (
           inningsRecentBalls.map((b, idx) => {
             const isLatest = idx === inningsRecentBalls.length - 1;
-            const isExtra = b.label.includes('Wd') || b.label.includes('Nb');
             const isAnimated = animatedSeq === b.seq;
             const animClass = isAnimated
               ? b.isWicket
@@ -430,15 +450,13 @@ export function MatchHeroCard({
             return (
               <span
                 key={b.seq}
-                className={`inline-flex items-center justify-center min-w-7 sm:min-w-8 h-7 sm:h-8 px-1.5 sm:px-2 rounded-lg text-xs font-semibold border tabular-nums ${
-                  b.isWicket
-                    ? 'bg-kb-danger-soft text-kb-danger border-kb-danger/40'
-                    : isExtra
-                      ? 'bg-kb-warning-soft text-kb-warning border-kb-warning/35'
-                      : b.isBoundary
-                        ? 'bg-kb-primary-soft text-kb-primary border-kb-primary/40'
-                        : 'bg-kb-elevated text-kb-text border-kb-border'
-                } ${isLatest ? 'ring-2 ring-kb-primary/40' : ''} ${animClass}`}
+                className={`inline-flex items-center justify-center min-w-7 h-7 px-1.5 rounded-md text-[11px] border tabular-nums ${getDeliveryBadgeClasses(
+                  {
+                    isWicket: b.isWicket,
+                    isExtra: b.isExtra,
+                    battingRuns: b.battingRuns,
+                  },
+                )} ${isLatest ? 'ring-2 ring-kb-primary/40' : ''} ${animClass}`}
               >
                 {b.label}
               </span>

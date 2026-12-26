@@ -150,13 +150,13 @@
   --kb-header: rgba(9, 26, 20, 0.94);
   --kb-surface: #12271e;
   --kb-elevated: #1a3529;
-  --kb-border: #244537;
-  --kb-border-strong: #325e4b;
+  --kb-border: #2c5543;
+  --kb-border-strong: #3d735c;
 
   --kb-text: #f2f8f4;
   --kb-text-body: #dcebe2;
-  --kb-text-muted: #9db8a9;
-  --kb-text-subtle: #81a190;
+  --kb-text-muted: #b2ccbd;
+  --kb-text-subtle: #97b5a5;
 
   --kb-primary: #4ade80;
   --kb-primary-hover: #22c55e;

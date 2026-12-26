@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { AlertCircle, Eye, EyeOff, LogIn, Radio } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, LogIn } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import { BrandLogo } from '../components/branding/BrandLogo';
 import { useAuth } from '../context/AuthContext';
 import { useIsOffline } from '../hooks/useIsOffline';
 
@@ -32,9 +33,7 @@ export function LoginPage() {
     <div className="max-w-md mx-auto px-4 py-10 sm:py-14">
       <div className="kb-card rounded-2xl border border-kb-border bg-kb-surface p-6 sm:p-7 space-y-6">
         <div className="flex items-start gap-3">
-          <div className="h-10 w-10 rounded-xl bg-kb-primary-soft border border-kb-primary/35 flex items-center justify-center shrink-0">
-            <Radio className="h-5 w-5 text-kb-primary" aria-hidden="true" />
-          </div>
+          <BrandLogo size="md" className="mt-0.5" />
           <div>
             <h1 className="text-2xl font-bold text-kb-text font-['Space_Grotesk']">Sign in</h1>
             <p className="text-sm text-kb-muted mt-0.5">

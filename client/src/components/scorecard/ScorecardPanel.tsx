@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { MatchData } from '../../types/api';
+import { formatDismissalLabel } from '../../utils/cricketNotation';
+import { TeamLogo } from '../branding/TeamLogo';
 
 function formatStrikeRate(runs: number, balls: number): string {
   if (balls <= 0) return '0.0';
@@ -38,15 +40,18 @@ export function ScorecardPanel({ match }: { match: MatchData }) {
       className="kb-card rounded-2xl border border-kb-border bg-kb-surface p-4 sm:p-6 space-y-5 sm:space-y-6 overflow-hidden"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-kb-border">
-        <div className="min-w-0">
-          <h2 id="scorecard-heading" className="text-base font-semibold text-kb-text truncate">
-            {battingTeam.name} Innings
-          </h2>
-          <p className="text-xs text-kb-muted tabular-nums mt-0.5">
-            Total: {activeInnings.runs}/{activeInnings.wickets} (
-            {Math.floor(activeInnings.legalBalls / 6)}.{activeInnings.legalBalls % 6} ov) · Extras:{' '}
-            {extrasTotal} (Wd {widesTotal}, Nb {noBallsTotal})
-          </p>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <TeamLogo shortName={battingTeam.shortName} size="md" isActive />
+          <div className="min-w-0">
+            <h2 id="scorecard-heading" className="text-base font-semibold text-kb-text truncate">
+              {battingTeam.name} Innings
+            </h2>
+            <p className="text-xs text-kb-muted tabular-nums mt-0.5">
+              Total: {activeInnings.runs}/{activeInnings.wickets} (
+              {Math.floor(activeInnings.legalBalls / 6)}.{activeInnings.legalBalls % 6} ov) · Extras:{' '}
+              {extrasTotal} (Wd {widesTotal}, Nb {noBallsTotal})
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5" role="group" aria-label="Select innings">
@@ -103,17 +108,25 @@ export function ScorecardPanel({ match }: { match: MatchData }) {
                     </div>
                     <div className="sm:hidden text-[11px] font-normal mt-0.5">
                       {batter.out ? (
-                        <span className="text-kb-danger">{batter.dismissal ?? 'out'}</span>
+                        <span className="text-kb-danger">
+                          {formatDismissalLabel(batter.dismissal, true)}
+                        </span>
                       ) : (
-                        <span className="text-kb-primary">not out</span>
+                        <span className="text-kb-primary">
+                          {formatDismissalLabel(null, false)}
+                        </span>
                       )}
                     </div>
                   </td>
                   <td className="hidden sm:table-cell py-2.5 px-2 text-xs text-kb-muted whitespace-nowrap">
                     {batter.out ? (
-                      <span className="text-kb-danger">{batter.dismissal ?? 'out'}</span>
+                      <span className="text-kb-danger">
+                        {formatDismissalLabel(batter.dismissal, true)}
+                      </span>
                     ) : (
-                      <span className="text-kb-primary">not out</span>
+                      <span className="text-kb-primary">
+                        {formatDismissalLabel(null, false)}
+                      </span>
                     )}
                   </td>
                   <td className="py-2 px-1.5 sm:px-2 text-right font-semibold tabular-nums text-kb-text">
@@ -147,9 +160,12 @@ export function ScorecardPanel({ match }: { match: MatchData }) {
 
       {/* Bowling Table */}
       <div className="space-y-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-kb-muted">
-          {bowlingTeam.name} Bowling
-        </h3>
+        <div className="flex items-center gap-2">
+          <TeamLogo shortName={bowlingTeam.shortName} size="sm" />
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-kb-muted">
+            {bowlingTeam.name} Bowling
+          </h3>
+        </div>
         <div className="overflow-x-auto max-w-full">
           <table className="w-full text-left border-collapse text-xs sm:text-sm min-w-[340px] sm:min-w-[460px]">
             <thead>

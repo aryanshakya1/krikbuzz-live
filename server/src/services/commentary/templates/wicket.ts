@@ -19,7 +19,7 @@ const BOWLED_LINES: ((c: CommentaryContext) => string)[] = [
   (c) => `Bowled! ${c.bowler} removes ${c.playerOut} at ${c.oversStr} overs.`,
   (c) => `${c.bowler} gets ${c.playerOut} bowled on ${c.notation}; ${c.scoreWickets} down.`,
   (c) => `WICKET! ${c.bowler} bowls ${c.playerOut}, leaving the side at ${c.scoreStr}.`,
-  (c) => `Dismissed bowled! ${c.playerOut} falls to ${c.bowler} in over ${c.over}.`,
+  (c) => `Bowled! ${c.playerOut} falls to ${c.bowler} in over ${c.over}.`,
   (c) => `${c.playerOut} is out bowled by ${c.bowler}; total ${c.scoreStr}.`,
 ];
 
@@ -33,8 +33,8 @@ const CAUGHT_LINES: ((c: CommentaryContext) => string)[] = [
   (c) => `Breakthrough for ${c.bowler}: ${c.playerOut} out caught, score ${c.scoreStr}.`,
   (c) => `Caught off ${c.bowler}! ${c.playerOut} departs at ${c.oversStr} ov.`,
   (c) => `${c.bowler} removes ${c.playerOut} caught on ${c.notation}; ${c.scoreWickets} wickets down.`,
-  (c) => `WICKET! ${c.playerOut} is dismissed caught off ${c.bowler} (${c.scoreStr}).`,
-  (c) => `Out caught! ${c.playerOut} is dismissed off ${c.bowler} in over ${c.over}.`,
+  (c) => `WICKET! ${c.playerOut} is caught off ${c.bowler} (${c.scoreStr}).`,
+  (c) => `Caught! ${c.playerOut} departs off ${c.bowler} in over ${c.over}.`,
   (c) => `${c.playerOut} departs caught off ${c.bowler}; total stands at ${c.scoreStr}.`,
 ];
 
@@ -49,18 +49,18 @@ const LBW_LINES: ((c: CommentaryContext) => string)[] = [
   (c) => `LBW against ${c.playerOut}—${c.bowler} takes a key wicket at ${c.oversStr} ov.`,
   (c) => `${c.bowler} dismisses ${c.playerOut} LBW on ${c.notation}; ${c.scoreWickets} down.`,
   (c) => `WICKET! ${c.playerOut} is given out LBW off ${c.bowler} (${c.scoreStr}).`,
-  (c) => `Out LBW to ${c.bowler}! ${c.playerOut} departs in over ${c.over}.`,
-  (c) => `${c.playerOut} is dismissed LBW by ${c.bowler}; total ${c.scoreStr}.`,
+  (c) => `LBW! ${c.playerOut} falls to ${c.bowler} in over ${c.over}.`,
+  (c) => `${c.playerOut} is out LBW to ${c.bowler}; total ${c.scoreStr}.`,
 ];
 
 const RUN_OUT_LINES: ((c: CommentaryContext) => string)[] = [
   (c) => `WICKET! ${c.playerOut} is run out on ${c.notation}! Score ${c.scoreStr} (${c.oversStr} ov).`,
-  (c) => `Run out! ${c.playerOut} is dismissed; total ${c.scoreStr}.`,
+  (c) => `Run out! ${c.playerOut} departs; total ${c.scoreStr}.`,
   (c) => `WICKET on ${c.notation}: ${c.playerOut} run out during ${c.bowler}'s over (${c.scoreStr}).`,
   (c) => `${c.playerOut} is run out! The innings stands at ${c.scoreStr}.`,
   (c) => `Run out! ${c.playerOut} departs in over ${c.over} at ${c.oversStr} ov.`,
-  (c) => `WICKET! ${c.playerOut} falls via run out on ${c.bowler}'s delivery ${c.notation}.`,
-  (c) => `${c.playerOut} is dismissed run out; ${c.scoreWickets} wickets down for ${c.scoreRuns}.`,
+  (c) => `WICKET! ${c.playerOut} is run out on delivery ${c.notation} (${c.scoreStr}).`,
+  (c) => `Run out! ${c.playerOut} has to depart; ${c.scoreWickets} wickets down for ${c.scoreRuns}.`,
   (c) => `Run-out dismissal! ${c.playerOut} is out, score ${c.scoreStr}.`,
   (c) => `Wicket falls via run out—${c.playerOut} out at ${c.oversStr} overs.`,
   (c) => `WICKET! ${c.playerOut} is run out, leaving the innings at ${c.scoreStr}.`,

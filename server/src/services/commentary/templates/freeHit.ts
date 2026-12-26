@@ -10,7 +10,7 @@ function makeFreeHit(
 
 const FH_RUNOUT_LINES: ((c: CommentaryContext) => string)[] = [
   (c) => `WICKET ON FREE HIT! ${c.playerOut} is run out on ${c.notation}! Score ${c.scoreStr} (${c.oversStr} ov).`,
-  (c) => `Run out on the free hit! ${c.playerOut} is dismissed on ${c.bowler}'s delivery (${c.scoreStr}).`,
+  (c) => `Run out on the free hit! ${c.playerOut} departs (${c.scoreStr}).`,
   (c) => `Free-hit run out! ${c.playerOut} departs in over ${c.over}; total ${c.scoreStr}.`,
 ];
 

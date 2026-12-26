@@ -3,7 +3,10 @@ import { ChevronDown, ShieldAlert } from 'lucide-react';
 import type { ConnectionStatus } from '../../hooks/useMatchStream';
 import { fetchOlderMatchBalls } from '../../services/api';
 import type { BallData, InningsAnalytics } from '../../types/api';
-import { formatCricketBallNotation } from '../../utils/cricketNotation';
+import {
+  formatCricketBallNotation,
+  getDeliveryBadgeClasses,
+} from '../../utils/cricketNotation';
 import { describeBallDeterministically } from '../../utils/matchEventReducer';
 import { shouldAnimateLiveDelivery } from '../scoreboard/MatchHeroCard';
 
@@ -11,33 +14,22 @@ const INITIAL_VISIBLE_BALLS = 18;
 const LOAD_MORE_STEP = 20;
 
 function formatBallBadge(ball: BallData): { text: string; style: string } {
+  const isExtra = ball.extraType === 'wide' || ball.extraType === 'no_ball';
+  let text = String(ball.battingRuns);
   if (ball.wicket.isWicket) {
-    return {
-      text: 'W',
-      style: 'bg-kb-danger-soft text-kb-danger border-kb-danger/40',
-    };
-  }
-  if (ball.extraType === 'wide') {
-    return {
-      text: 'Wd',
-      style: 'bg-kb-warning-soft text-kb-warning border-kb-warning/35',
-    };
-  }
-  if (ball.extraType === 'no_ball') {
-    return {
-      text: ball.battingRuns > 0 ? `${ball.battingRuns}Nb` : 'Nb',
-      style: 'bg-kb-warning-soft text-kb-warning border-kb-warning/35',
-    };
-  }
-  if (ball.battingRuns === 4 || ball.battingRuns === 6) {
-    return {
-      text: String(ball.battingRuns),
-      style: 'bg-kb-primary-soft text-kb-primary border-kb-primary/40',
-    };
+    text = 'W';
+  } else if (ball.extraType === 'wide') {
+    text = 'Wd';
+  } else if (ball.extraType === 'no_ball') {
+    text = ball.battingRuns > 0 ? `${ball.battingRuns}Nb` : 'Nb';
   }
   return {
-    text: String(ball.battingRuns),
-    style: 'bg-kb-elevated text-kb-text border-kb-border',
+    text,
+    style: getDeliveryBadgeClasses({
+      isWicket: ball.wicket.isWicket,
+      isExtra,
+      battingRuns: ball.battingRuns,
+    }),
   };
 }
 
