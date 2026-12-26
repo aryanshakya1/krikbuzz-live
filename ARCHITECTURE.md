@@ -336,5 +336,18 @@ The competition requires:
 - **Bounded IndexedDB Public Snapshot Store (`client/src/pwa/offlineSnapshotStore.ts`)**: Schema `v1` (`krikbuzz-offline-db` / `matchSnapshots`), storing only public `MatchData` (score, overs, batting/bowling scorecards, result), `analytics`, and up to `20` recent public deliveries per match (max `3` match records). Validates records on read/write, rejects older `(cycle, snapshotSeq)` overwrites, coalesces live writes (`1500 ms` trailing + flush on `visibilitychange`/`pagehide`/offline), and handles unavailable IndexedDB or quota errors gracefully.
 - **Reconnection & Recovery (`client/src/hooks/useMatchStream.ts`)**: Hydrates cached snapshot immediately on cold offline start (never overwriting newer authoritative server state), disables mutations while offline, and on reconnect either resumes via `/ws?matchId=...&since=<seq>` (when session already had authoritative sync) or fetches `/snapshot` first + `/ws` (when resuming from cold offline storage across potential cycle/DB resets).
 
+---
+
+## 21. Phase 4E — Wicket Web Push Notifications (Dec 26, 2026)
+
+- **VAPID & Dependency Footprint**: Uses `web-push` (`0` npm audit vulnerabilities) with startup Zod validation when `PUSH_ENABLED=true` (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` via `mailto:` or `https://`). Private keys never leave the server; `/api/push/config` exposes only `{ enabled, publicKey }`.
+- **SSRF & Ownership Hardening (`server/src/services/push/pushEndpointValidator.ts`, `pushService.ts`)**: Endpoints must use `https:` without embedded credentials, custom ports, IPs, or localhost, and must match exact `fcm.googleapis.com` or `^[a-z0-9-]+\.notify\.windows\.com$`. `PushSubscription` enforces unique `endpoint` ownership (`409` on cross-account hijack), serialized per-user (`3`) and global (`25` default, configurable up to `500`) caps via `withSubscriptionWriteLock`, and logout cleanup (`cleanupBrowserPushOnLogout` captures the Bearer token before clearing `localStorage`).
+- **Post-Commit Non-Blocking Dispatch (`WicketPushDispatcher`)**: Listens to `matchSimulator.onBallCommitted` (never inside MongoDB transactions, match locks, WS replay, or startup recovery). Deduplicates by `wicket:<matchId>:<cycle>:<seq>` (`500`-entry bounded ring), bounds queue (`100`) and concurrency (`5`), sets `TTL=60s` and `timeout=5000ms`, conditionally deletes `404`/`410` expired endpoints (`{ _id, endpoint }`), preserves subscriptions on `429`/`401`/network errors, and drains cleanly within `3000 ms` on shutdown.
+- **Service Worker & Client UI (`client/public/sw.js`, `usePushNotifications.ts`, `Navbar.tsx`)**: Explicit Bell popover opt-in/opt-out (`prompt`, `granted_unsubscribed`, `subscribed`, `denied`, `offline`, `disabled`, `unsupported`, `auth_required`), VAPID key mismatch reconciliation, bounded SW `SEEN_PUSH_EVENT_IDS` deduplication with `tag: payload.eventId`, and same-origin `notificationclick` navigation.
+- **Storage & Traffic Projections**:
+  - Measured `PushSubscription` BSON document size: **`416` bytes** (+ ~`180–220` bytes estimated indexes = ~`600–636` bytes/subscription): `~0.015 MiB` at `25` subs, `~0.03 MiB` at `50` subs, `~0.12 MiB` at `200` subs, `~0.30 MiB` at `500` subs (<`0.06%` of Atlas M0 `512 MiB`).
+  - Outbound push volume (~`250` wickets/day at `2500 ms` cadence): `~6,250` req/day at `25` subs (default), `~12,500` req/day at `50` subs, `~50,000` req/day at `200` subs, `~125,000` req/day at `500` subs.
+- **Horizontal Scaling Note**: The in-memory `WicketPushDispatcher` queue and deduplication set assume a single Render Web Service instance (`numInstances: 1`). Multi-instance scaling would require a shared Redis/BullMQ queue or leader election.
+
 
 

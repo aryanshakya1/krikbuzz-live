@@ -43,7 +43,7 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!headers.has('Content-Type') && init.body) {
     headers.set('Content-Type', 'application/json');
   }
-  if (token) {
+  if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
   }
 
@@ -224,4 +224,60 @@ export async function generateInningsSummary(
       body: JSON.stringify(cycle !== undefined ? { cycle } : {}),
     },
   );
+}
+
+export interface PushConfigResponse {
+  enabled: boolean;
+  publicKey: string | null;
+}
+
+export interface PushStatusResponse {
+  subscribed: boolean;
+  endpointRegisteredForUser: boolean;
+  subscriptionCount: number;
+}
+
+export interface BrowserPushSubscriptionPayload {
+  endpoint: string;
+  expirationTime?: number | null;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+}
+
+export async function fetchPushConfig(): Promise<PushConfigResponse> {
+  return apiRequest<PushConfigResponse>('/api/push/config');
+}
+
+export async function fetchPushStatus(
+  matchId: string,
+  endpoint?: string,
+): Promise<PushStatusResponse> {
+  const params = new URLSearchParams({ matchId });
+  if (endpoint) {
+    params.set('endpoint', endpoint);
+  }
+  return apiRequest<PushStatusResponse>(`/api/push/status?${params.toString()}`);
+}
+
+export async function subscribePush(
+  matchId: string,
+  subscription: BrowserPushSubscriptionPayload,
+): Promise<{ subscribed: boolean; matchId: string }> {
+  return apiRequest<{ subscribed: boolean; matchId: string }>('/api/push/subscribe', {
+    method: 'POST',
+    body: JSON.stringify({ matchId, subscription }),
+  });
+}
+
+export async function unsubscribePush(
+  endpoint: string,
+  authToken?: string,
+): Promise<{ removed: boolean }> {
+  return apiRequest<{ removed: boolean }>('/api/push/unsubscribe', {
+    method: 'POST',
+    headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+    body: JSON.stringify({ endpoint }),
+  });
 }

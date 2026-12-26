@@ -123,3 +123,114 @@ self.addEventListener('fetch', (event) => {
     ),
   );
 });
+
+const SEEN_PUSH_EVENT_IDS = new Set();
+const SEEN_PUSH_ORDER = [];
+const MAX_SEEN_PUSH_EVENTS = 100;
+
+function sanitizeNotificationUrl(rawUrl, origin) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+    return `${origin}/`;
+  }
+  try {
+    const resolved = new URL(rawUrl, origin);
+    if (resolved.origin !== origin) {
+      return `${origin}/`;
+    }
+    return resolved.toString();
+  } catch {
+    return `${origin}/`;
+  }
+}
+
+function parseWicketPushPayload(rawData, origin) {
+  if (!rawData) return null;
+  let parsed;
+  try {
+    parsed = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || parsed.type !== 'wicket') {
+    return null;
+  }
+  const title =
+    typeof parsed.title === 'string' && parsed.title.trim()
+      ? parsed.title.trim().slice(0, 100)
+      : 'WICKET! — Krikbuzz Live';
+  const body =
+    typeof parsed.body === 'string' && parsed.body.trim()
+      ? parsed.body.trim().slice(0, 240)
+      : 'A wicket has fallen in the live match.';
+  const eventId =
+    typeof parsed.eventId === 'string' && parsed.eventId.trim()
+      ? parsed.eventId.trim().slice(0, 120)
+      : `wicket:${Date.now()}`;
+
+  return {
+    type: 'wicket',
+    eventId,
+    title,
+    body,
+    url: sanitizeNotificationUrl(parsed.url, origin),
+  };
+}
+
+self.addEventListener('push', (event) => {
+  let rawText = null;
+  try {
+    rawText = event.data ? event.data.text() : null;
+  } catch {
+    rawText = null;
+  }
+
+  const payload = parseWicketPushPayload(rawText, self.location.origin);
+  if (!payload) {
+    return;
+  }
+
+  if (SEEN_PUSH_EVENT_IDS.has(payload.eventId)) {
+    return;
+  }
+  SEEN_PUSH_EVENT_IDS.add(payload.eventId);
+  SEEN_PUSH_ORDER.push(payload.eventId);
+  if (SEEN_PUSH_ORDER.length > MAX_SEEN_PUSH_EVENTS) {
+    const oldest = SEEN_PUSH_ORDER.shift();
+    if (oldest) SEEN_PUSH_EVENT_IDS.delete(oldest);
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: payload.eventId,
+      renotify: false,
+      data: { url: payload.url },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = sanitizeNotificationUrl(
+    event.notification?.data?.url,
+    self.location.origin,
+  );
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((windowClients) => {
+        for (const client of windowClients) {
+          if (client.url && client.url.startsWith(self.location.origin) && 'focus' in client) {
+            return client.focus();
+          }
+        }
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(targetUrl);
+        }
+        return undefined;
+      }),
+  );
+});

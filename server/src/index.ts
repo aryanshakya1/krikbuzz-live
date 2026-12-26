@@ -3,6 +3,7 @@ import { assertClientBuildExists, createApp } from './app.js';
 import { connectDatabase, disconnectDatabase, getDatabaseStatus } from './config/database.js';
 import { env } from './config/env.js';
 import { bootstrapAdminOnStartup } from './services/adminBootstrap.service.js';
+import { wicketPushDispatcher } from './services/push/pushService.js';
 import { matchSimulator } from './simulator/matchSimulator.js';
 import { logger } from './utils/logger.js';
 import { wsHub } from './websocket/wsHub.js';
@@ -46,6 +47,9 @@ async function startServer(): Promise<void> {
   const app = createApp();
   const server = http.createServer(app);
   wsHub.attach(server);
+  const detachPushHook = matchSimulator.onBallCommitted((ball) => {
+    wicketPushDispatcher.enqueue(ball);
+  });
 
   await new Promise<void>((resolve) => {
     server.listen(env.PORT, '0.0.0.0', () => {
@@ -88,7 +92,9 @@ async function startServer(): Promise<void> {
       const serverClosePromise = new Promise<void>((resolve) => {
         server.close(() => resolve());
       });
+      detachPushHook();
       await matchSimulator.stop();
+      await wicketPushDispatcher.shutdown(3000);
       await wsHub.close();
       server.closeIdleConnections?.();
       await serverClosePromise;

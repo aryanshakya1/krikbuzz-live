@@ -114,6 +114,11 @@ npm start   # runs: node server/dist/index.js
 - **Offline Behavior**: When offline (including after a full page refresh or browser restart), the Match Centre displays the last synchronized scoreboard and batting/bowling scorecards under an amber `"You're offline — showing the last synchronized scorecard."` banner with `"Last synced: ..."`, while disabling network-dependent mutations (predictions, chat, Ask/voice, AI summary generation, admin simulation, login/signup).
 - **Security & Storage Bounds**: Service worker excludes `/api/*`, `/ws`, `Authorization` requests, and mutations; IndexedDB stores only bounded public match snapshots (schema `v1`, max `3` matches, max `20` recent public balls per match) and never stores JWTs, passwords, predictions, or private AI/chat data. Browser storage retention and PWA installation support vary by browser/OS.
 
+## Wicket Web Push Notifications
+- **Setup**: Generate VAPID keys once (`npm run push:vapid --workspace=server`), set `PUSH_ENABLED=true`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` in `server/.env` (or Render Environment Variables). Leave `PUSH_ENABLED=false` to disable push gracefully.
+- **User Opt-In**: Authenticated users click the **Bell** icon in the header and explicitly click **Enable Wicket Alerts** (never auto-prompted on load). Browser permissions, background delivery, and incognito restrictions vary by browser/OS.
+- **Security & Non-Blocking Delivery**: Restricts subscription endpoints to HTTPS Chrome (`fcm.googleapis.com`) and Edge (`*.notify.windows.com`) push services, enforces per-user (`3`) and global (`25` default, configurable up to `500`) subscription caps, cleans up `404`/`410` expired endpoints, unsubscribes on logout, and dispatches asynchronously post-commit without blocking the `2500 ms` cricket simulator.
+
 ## Documentation
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — System design, data model, replay & scaling strategy, deployment feasibility

@@ -9,6 +9,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { authRouter } from './routes/auth.routes.js';
 import { healthRouter } from './routes/health.routes.js';
 import { matchRouter } from './routes/match.routes.js';
+import { pushRouter } from './routes/push.routes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -95,6 +96,7 @@ export function createApp(options?: CreateAppOptions): Express {
   app.use('/api', healthRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/matches', matchRouter);
+  app.use('/api/push', pushRouter);
 
   // Unknown /api/* routes must always return JSON 404, never the SPA HTML fallback.
   app.use('/api', notFoundHandler);

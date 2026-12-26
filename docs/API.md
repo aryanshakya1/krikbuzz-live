@@ -300,6 +300,21 @@ Authenticated endpoint (`requireAuth`) that generates and persists Gemini highli
 
 ---
 
-## 5. Upcoming Contracts (Scheduled for Dec 24–25)
+## 5. Web Push Notification Endpoints (Phase 4E)
+
+- `GET /api/push/config` *(public)*
+  - Response `200`: `{ "enabled": boolean, "publicKey": string | null }` (never exposes `VAPID_PRIVATE_KEY` or `VAPID_SUBJECT`)
+- `GET /api/push/status?matchId=demo&endpoint=<optional>` *(Authenticated)*
+  - Response `200`: `{ "subscribed": boolean, "endpointRegisteredForUser": boolean, "subscriptionCount": number }`
+- `POST /api/push/subscribe` *(Authenticated, rate-limited)*
+  - Body: `{ "matchId": "demo", "subscription": { "endpoint": string, "expirationTime"?: number | null, "keys": { "p256dh": string, "auth": string } } }`
+  - Responses: `201` `{ "subscribed": true, "matchId": "demo" }`, `400` invalid endpoint/keys, `401` unauthenticated, `404` unknown match, `409` endpoint belongs to another user or per-user limit (`3`) reached, `429` rate limit, `503` push disabled or global capacity (`25` default, configurable up to `500`) reached.
+- `POST /api/push/unsubscribe` *(Authenticated, rate-limited)*
+  - Body: `{ "endpoint": string }`
+  - Response `200`: `{ "removed": boolean }`
+
+---
+
+## 6. Upcoming Contracts (Scheduled for Dec 24–25)
 - `POST /api/matches/:id/chat`
 - `POST /api/matches/:id/ask`

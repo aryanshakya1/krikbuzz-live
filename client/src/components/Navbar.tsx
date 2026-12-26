@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import {
   Activity,
+  Bell,
+  BellOff,
   Download,
   LogIn,
   LogOut,
@@ -19,6 +21,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSharedMatchStream } from '../context/MatchStreamContext';
 import type { ConnectionStatus } from '../hooks/useMatchStream';
 import { usePwaInstall } from '../hooks/usePwaInstall';
+import { usePushNotifications } from '../hooks/usePushNotifications';
 
 function getInitials(name: string): string {
   return name
@@ -83,7 +86,9 @@ export function Navbar() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [iosGuideOpen, setIosGuideOpen] = useState(false);
+  const [pushOpen, setPushOpen] = useState(false);
   const pwa = usePwaInstall();
+  const push = usePushNotifications('demo');
 
   const badge = getStatusBadge(connectionStatus);
 
@@ -190,6 +195,137 @@ export function Navbar() {
                 Tap the Safari <strong className="text-[#F8FAFC]">Share</strong> button, then choose{' '}
                 <strong className="text-[#F8FAFC]">Add to Home Screen</strong> for offline scorecard access.
               </p>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setPushOpen((prev) => !prev);
+              setDetailsOpen(false);
+              setIosGuideOpen(false);
+            }}
+            aria-expanded={pushOpen}
+            aria-label={
+              push.isSubscribed
+                ? 'Wicket alerts enabled'
+                : 'Wicket push notification settings'
+            }
+            className={`relative inline-flex items-center justify-center p-1.5 rounded-lg border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#10B981] ${
+              push.isSubscribed
+                ? 'bg-[#10B981]/15 text-[#10B981] border-[#10B981]/30 hover:bg-[#10B981]/25'
+                : 'bg-[#172033] text-[#94A3B8] border-[#1F2937] hover:text-[#F8FAFC]'
+            }`}
+          >
+            {push.state === 'denied' || push.state === 'unsupported' ? (
+              <BellOff className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Bell className="h-4 w-4" aria-hidden="true" />
+            )}
+            {push.isSubscribed && (
+              <span
+                className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#10B981]"
+                aria-hidden="true"
+              />
+            )}
+          </button>
+
+          {pushOpen && (
+            <div
+              role="dialog"
+              aria-label="Wicket push notifications"
+              className="absolute right-0 top-12 w-72 sm:w-80 rounded-xl border border-[#1F2937] bg-[#111827] p-4 shadow-xl z-40 space-y-3 text-xs"
+            >
+              <div className="flex items-center justify-between border-b border-[#1F2937] pb-2">
+                <span className="font-semibold text-[#F8FAFC] flex items-center gap-1.5">
+                  <Bell className="h-3.5 w-3.5 text-[#10B981]" aria-hidden="true" />
+                  Wicket Alerts
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPushOpen(false)}
+                  aria-label="Close wicket alerts menu"
+                  className="text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+              <p className="text-[#94A3B8] leading-relaxed">
+                Get wicket alerts even when Krikbuzz Live is closed. You can turn notifications off anytime.
+              </p>
+
+              {push.errorMessage && (
+                <p role="alert" className="text-[#F43F5E] bg-[#F43F5E]/10 border border-[#F43F5E]/30 rounded-lg px-2.5 py-2">
+                  {push.errorMessage}
+                </p>
+              )}
+
+              {push.state === 'unsupported' && (
+                <p className="text-[#94A3B8]">
+                  Background push notifications are not supported in this browser.
+                </p>
+              )}
+
+              {push.state === 'disabled' && (
+                <p className="text-[#94A3B8]">
+                  Wicket push alerts are currently disabled on this server.
+                </p>
+              )}
+
+              {push.state === 'auth_required' && (
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="text-[#94A3B8]">Sign in to enable alerts.</span>
+                  <Link
+                    to="/login"
+                    onClick={() => setPushOpen(false)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-semibold bg-[#10B981] text-[#04130D] hover:bg-[#34D399] transition-colors"
+                  >
+                    Sign in
+                  </Link>
+                </div>
+              )}
+
+              {push.state === 'denied' && (
+                <p className="text-[#F59E0B] bg-[#F59E0B]/10 border border-[#F59E0B]/30 rounded-lg px-2.5 py-2">
+                  Notifications are blocked in your browser settings. Allow notifications for this site in browser settings to re-enable.
+                </p>
+              )}
+
+              {push.state === 'offline' && (
+                <p className="text-[#94A3B8]">
+                  You are offline. Connect to the internet to update notification preferences.
+                </p>
+              )}
+
+              {(push.state === 'subscribed' || push.state === 'unsubscribing') && (
+                <div className="space-y-2 pt-1">
+                  <p className="text-[#10B981] font-medium">
+                    Wicket alerts are active for this browser.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={push.state === 'unsubscribing'}
+                    onClick={() => void push.unsubscribe()}
+                    className="w-full px-3 py-2 rounded-lg font-semibold bg-[#172033] text-[#F8FAFC] border border-[#1F2937] hover:border-[#F43F5E]/50 hover:text-[#F43F5E] disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    {push.state === 'unsubscribing' ? 'Turning off...' : 'Turn off wicket alerts'}
+                  </button>
+                </div>
+              )}
+
+              {(push.state === 'prompt' ||
+                push.state === 'granted_unsubscribed' ||
+                push.state === 'subscribing' ||
+                push.state === 'error') && (
+                <button
+                  type="button"
+                  disabled={push.state === 'subscribing'}
+                  onClick={() => void push.subscribe()}
+                  className="w-full px-3 py-2 rounded-lg font-semibold bg-[#10B981] text-[#04130D] hover:bg-[#34D399] disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {push.state === 'subscribing' ? 'Enabling...' : 'Enable Wicket Alerts'}
+                </button>
+              )}
             </div>
           )}
 

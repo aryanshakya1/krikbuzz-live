@@ -7,6 +7,7 @@ import {
   setStoredToken,
   signup as signupApi,
 } from '../services/api';
+import { cleanupBrowserPushOnLogout } from '../hooks/usePushNotifications';
 import type { AuthUser } from '../types/api';
 
 interface AuthContextValue {
@@ -77,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   const logout = useCallback(() => {
+    void cleanupBrowserPushOnLogout(getStoredToken());
     queryClient.removeQueries({ queryKey: ['my-predictions'] });
     queryClient.removeQueries({ queryKey: ['chat-live'] });
     setStoredToken(null);
