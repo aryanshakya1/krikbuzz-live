@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import {
   Activity,
+  Download,
   LogIn,
   LogOut,
   Menu,
   Radio,
   RefreshCw,
   Shield,
+  Sparkles,
   UserPlus,
   Wifi,
   WifiOff,
@@ -16,6 +18,7 @@ import { Link, NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useSharedMatchStream } from '../context/MatchStreamContext';
 import type { ConnectionStatus } from '../hooks/useMatchStream';
+import { usePwaInstall } from '../hooks/usePwaInstall';
 
 function getInitials(name: string): string {
   return name
@@ -79,6 +82,8 @@ export function Navbar() {
 
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [iosGuideOpen, setIosGuideOpen] = useState(false);
+  const pwa = usePwaInstall();
 
   const badge = getStatusBadge(connectionStatus);
 
@@ -127,6 +132,67 @@ export function Navbar() {
         </nav>
 
         <div className="flex items-center gap-2 relative">
+          {pwa.updateAvailable && (
+            <button
+              type="button"
+              onClick={pwa.applyUpdate}
+              aria-label="Update Krikbuzz Live to latest version"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#38BDF8]/15 text-[#38BDF8] border border-[#38BDF8]/30 hover:bg-[#38BDF8]/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#10B981]"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Update</span>
+            </button>
+          )}
+
+          {pwa.canInstall && (
+            <button
+              type="button"
+              onClick={() => void pwa.promptInstall()}
+              aria-label="Install Krikbuzz Live app"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/30 hover:bg-[#10B981]/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#10B981]"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Install App</span>
+            </button>
+          )}
+
+          {pwa.showIosGuide && (
+            <button
+              type="button"
+              onClick={() => setIosGuideOpen((prev) => !prev)}
+              aria-expanded={iosGuideOpen}
+              aria-label="How to install on iOS"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#172033] text-[#94A3B8] border border-[#1F2937] hover:text-[#F8FAFC] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#10B981]"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Install</span>
+            </button>
+          )}
+
+          {iosGuideOpen && pwa.showIosGuide && (
+            <div
+              role="dialog"
+              aria-label="iOS installation instructions"
+              className="absolute right-0 top-12 w-72 rounded-xl border border-[#1F2937] bg-[#111827] p-4 shadow-xl z-40 space-y-2 text-xs text-[#94A3B8]"
+            >
+              <div className="flex items-center justify-between text-[#F8FAFC] font-semibold">
+                <span>Install on iPhone / iPad</span>
+                <button
+                  type="button"
+                  onClick={() => setIosGuideOpen(false)}
+                  aria-label="Close iOS install guide"
+                  className="text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <p>
+                Tap the Safari <strong className="text-[#F8FAFC]">Share</strong> button, then choose{' '}
+                <strong className="text-[#F8FAFC]">Add to Home Screen</strong> for offline scorecard access.
+              </p>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => setDetailsOpen((prev) => !prev)}

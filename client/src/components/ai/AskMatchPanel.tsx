@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useIsOffline } from '../../hooks/useIsOffline';
 import { useSpeechRecognition } from '../../hooks/useSpeechRecognition';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import { askMatchQuestion } from '../../services/api';
@@ -51,6 +52,7 @@ function formatModeLabel(res: AskMatchResponse): string {
 
 export function AskMatchPanel({ match }: { match: MatchData }) {
   const { user } = useAuth();
+  const isOffline = useIsOffline();
   const [question, setQuestion] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [turns, setTurns] = useState<QaTurn[]>([]);
@@ -128,7 +130,7 @@ export function AskMatchPanel({ match }: { match: MatchData }) {
   });
 
   function submitText(text: string) {
-    if (mutation.isPending) return;
+    if (isOffline || mutation.isPending) return;
     const trimmed = text.trim();
     if (!trimmed) {
       setErrorMsg('Please enter a cricket question.');
@@ -186,7 +188,7 @@ export function AskMatchPanel({ match }: { match: MatchData }) {
             <button
               key={q}
               type="button"
-              disabled={!user || mutation.isPending}
+              disabled={!user || isOffline || mutation.isPending}
               onClick={() => submitText(q)}
               className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#172033] hover:bg-[#1F2937] disabled:opacity-50 disabled:cursor-not-allowed text-[#E2E8F0] border border-[#1F2937] transition-colors cursor-pointer text-left"
             >
@@ -282,7 +284,11 @@ export function AskMatchPanel({ match }: { match: MatchData }) {
       </div>
 
       {/* Input / Auth */}
-      {!user ? (
+      {isOffline ? (
+        <div className="rounded-lg border border-[#F59E0B]/30 bg-[#F59E0B]/10 p-3.5 text-xs text-[#FDE68A]">
+          Ask the Match (including voice submission) is unavailable while offline.
+        </div>
+      ) : !user ? (
         <div className="rounded-lg border border-[#1F2937] bg-[#172033] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
           <span className="text-[#94A3B8]">Sign in to ask grounded questions about this match.</span>
           <div className="flex items-center gap-2">

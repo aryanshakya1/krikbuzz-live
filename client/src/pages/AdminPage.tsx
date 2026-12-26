@@ -2,10 +2,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Play, Shield } from 'lucide-react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useIsOffline } from '../hooks/useIsOffline';
 import { simulateBall } from '../services/api';
 
 export function AdminPage() {
   const { user, isLoading } = useAuth();
+  const isOffline = useIsOffline();
   const queryClient = useQueryClient();
 
   const simulateMutation = useMutation({
@@ -65,11 +67,15 @@ export function AdminPage() {
         <button
           type="button"
           onClick={() => simulateMutation.mutate()}
-          disabled={simulateMutation.isPending}
+          disabled={isOffline || simulateMutation.isPending}
           className="inline-flex items-center gap-2 rounded-lg bg-[#10B981] hover:bg-[#059669] text-[#090E17] font-semibold px-4 py-2.5 text-sm transition-colors disabled:opacity-60 cursor-pointer"
         >
           <Play className="h-4 w-4" aria-hidden="true" />
-          {simulateMutation.isPending ? 'Simulating...' : 'Simulate Next Delivery'}
+          {isOffline
+            ? 'Unavailable Offline'
+            : simulateMutation.isPending
+              ? 'Simulating...'
+              : 'Simulate Next Delivery'}
         </button>
 
         {simulateMutation.isError && (

@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import {
+  buildOfflineSnapshot,
+  loadOfflineSnapshot,
+  OfflineSnapshotWriter,
+} from '../pwa/offlineSnapshotStore';
 import { fetchMatchSnapshotWithSignal } from '../services/api';
 import {
   buildWebSocketUrl,
@@ -26,6 +31,8 @@ export interface UseMatchStreamResult {
   connectionStatus: ConnectionStatus;
   error: string | null;
   lastSyncAt: string | null;
+  lastSyncedIso: string | null;
+  isUsingCachedSnapshot: boolean;
   lastLatencyMs: number | null;
   replayedCount: number;
   reconnectAttempt: number;
@@ -40,12 +47,19 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
   );
   const [error, setError] = useState<string | null>(null);
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
+  const [lastSyncedIso, setLastSyncedIso] = useState<string | null>(null);
+  const [isUsingCachedSnapshot, setIsUsingCachedSnapshot] = useState<boolean>(false);
   const [lastLatencyMs, setLastLatencyMs] = useState<number | null>(null);
   const [replayedCount, setReplayedCount] = useState<number>(0);
   const [reconnectAttempt, setReconnectAttempt] = useState<number>(0);
 
   const lastSeqRef = useRef<number>(0);
   const hasSnapshotRef = useRef<boolean>(false);
+  const hasAuthoritativeSyncRef = useRef<boolean>(false);
+  const snapshotWriterRef = useRef<OfflineSnapshotWriter | null>(null);
+  if (!snapshotWriterRef.current) {
+    snapshotWriterRef.current = new OfflineSnapshotWriter(1500);
+  }
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -53,6 +67,26 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
   // Monotonic generation ID invalidates any async snapshot or socket callback from prior mounts/effects.
   const generationRef = useRef<number>(0);
   const connectFnRef = useRef<((gen: number) => void) | null>(null);
+
+  const persistStreamState = useCallback(
+    (
+      nextState: MatchStreamState,
+      syncedIso: string,
+      immediate = false,
+      forceReplace = false,
+    ) => {
+      if (!nextState.match || nextState.gapDetected) return;
+      const offlineSnapshot = buildOfflineSnapshot({
+        match: nextState.match,
+        analytics: nextState.analytics,
+        recentBalls: nextState.balls,
+        snapshotSeq: nextState.lastSeq,
+        syncedAt: syncedIso,
+      });
+      snapshotWriterRef.current?.schedule(offlineSnapshot, immediate, forceReplace);
+    },
+    [],
+  );
 
   const clearReconnectTimer = useCallback(() => {
     if (reconnectTimerRef.current !== null) {
@@ -158,6 +192,13 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
                   socket.close(4009, 'Client gap recovery');
                 }
               });
+            } else {
+              hasAuthoritativeSyncRef.current = true;
+              const nowIso = new Date().toISOString();
+              setLastSyncedIso(nowIso);
+              setLastSyncAt(new Date(nowIso).toLocaleTimeString());
+              setIsUsingCachedSnapshot(false);
+              persistStreamState(next, nowIso, false);
             }
             return next;
           });
@@ -173,9 +214,13 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
         } else if (msg.type === 'sync') {
           const wasReconnect = attemptRef.current > 0;
           attemptRef.current = 0;
+          hasAuthoritativeSyncRef.current = true;
+          const nowIso = new Date().toISOString();
           setReconnectAttempt(0);
           setReplayedCount(msg.replayedCount);
-          setLastSyncAt(new Date().toLocaleTimeString());
+          setLastSyncedIso(nowIso);
+          setLastSyncAt(new Date(nowIso).toLocaleTimeString());
+          setIsUsingCachedSnapshot(false);
           setConnectionStatus('live');
 
           if (wasReconnect || msg.replayedCount > 0) {
@@ -190,15 +235,22 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
             setStreamState((prev) => {
               const next = applyMatchStateEvent(prev, msg.match!);
               lastSeqRef.current = next.lastSeq;
+              persistStreamState(next, nowIso, true);
               return next;
             });
           } else {
             lastSeqRef.current = Math.max(lastSeqRef.current, msg.lastSeq);
           }
         } else if (msg.type === 'match_state') {
+          hasAuthoritativeSyncRef.current = true;
+          const nowIso = new Date().toISOString();
+          setLastSyncedIso(nowIso);
+          setLastSyncAt(new Date(nowIso).toLocaleTimeString());
+          setIsUsingCachedSnapshot(false);
           setStreamState((prev) => {
             const next = applyMatchStateEvent(prev, msg.match);
             lastSeqRef.current = next.lastSeq;
+            persistStreamState(next, nowIso, true);
             return next;
           });
           void queryClient.invalidateQueries({ queryKey: ['my-predictions', matchId] });
@@ -246,8 +298,15 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
         return;
       }
 
-      if (!hasSnapshotRef.current) {
-        setConnectionStatus('connecting');
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setConnectionStatus('offline');
+        return;
+      }
+
+      if (!hasAuthoritativeSyncRef.current) {
+        if (!hasSnapshotRef.current) {
+          setConnectionStatus('connecting');
+        }
         abortPendingBootstrap();
         const controller = new AbortController();
         abortControllerRef.current = controller;
@@ -259,9 +318,16 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
           }
           abortControllerRef.current = null;
           hasSnapshotRef.current = true;
+          hasAuthoritativeSyncRef.current = true;
+          const nowIso = new Date().toISOString();
           setError(null);
-          setStreamState(applySnapshotToState(snapshot));
+          setIsUsingCachedSnapshot(false);
+          setLastSyncedIso(nowIso);
+          setLastSyncAt(new Date(nowIso).toLocaleTimeString());
+          const applied = applySnapshotToState(snapshot);
+          setStreamState(applied);
           lastSeqRef.current = snapshot.snapshotSeq;
+          persistStreamState(applied, nowIso, true, true);
         } catch (err) {
           if (gen !== generationRef.current) {
             return;
@@ -270,14 +336,18 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
             return;
           }
           setError(err instanceof Error ? err.message : 'Unable to load match snapshot');
-          scheduleReconnect(gen);
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            setConnectionStatus('offline');
+          } else {
+            scheduleReconnect(gen);
+          }
           return;
         }
       }
 
       openWebSocket(gen);
     },
-    [abortPendingBootstrap, matchId, openWebSocket, scheduleReconnect],
+    [abortPendingBootstrap, matchId, openWebSocket, persistStreamState, scheduleReconnect],
   );
 
   connectFnRef.current = (gen: number) => {
@@ -297,10 +367,35 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
   useEffect(() => {
     const gen = ++generationRef.current;
     hasSnapshotRef.current = false;
+    hasAuthoritativeSyncRef.current = false;
     lastSeqRef.current = 0;
     attemptRef.current = 0;
     setStreamState(INITIAL_STREAM_STATE);
     setReconnectAttempt(0);
+    setIsUsingCachedSnapshot(false);
+    setLastSyncedIso(null);
+
+    void loadOfflineSnapshot(matchId).then((cached) => {
+      if (gen !== generationRef.current || !cached || hasAuthoritativeSyncRef.current) {
+        return;
+      }
+      hasSnapshotRef.current = true;
+      lastSeqRef.current = cached.snapshotSeq;
+      setLastSyncedIso(cached.syncedAt);
+      setLastSyncAt(new Date(cached.syncedAt).toLocaleTimeString());
+      setIsUsingCachedSnapshot(true);
+      setStreamState((prev) => {
+        if (prev.match && prev.lastSeq >= cached.snapshotSeq && prev.match.cycle >= cached.cycle) {
+          return prev;
+        }
+        return applySnapshotToState({
+          match: cached.match,
+          snapshotSeq: cached.snapshotSeq,
+          recentBalls: cached.recentBalls,
+          analytics: cached.analytics,
+        });
+      });
+    });
 
     void bootstrapAndConnect(gen);
 
@@ -315,19 +410,31 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
         abortPendingBootstrap();
         closeActiveSocket();
         setConnectionStatus('offline');
+        void snapshotWriterRef.current?.flush();
+      }
+    };
+    const handleVisibilityOrPageHide = () => {
+      if (document.visibilityState === 'hidden') {
+        void snapshotWriterRef.current?.flush();
       }
     };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener('pagehide', handleVisibilityOrPageHide);
+    document.addEventListener('visibilitychange', handleVisibilityOrPageHide);
 
     return () => {
       generationRef.current += 1;
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('pagehide', handleVisibilityOrPageHide);
+      document.removeEventListener('visibilitychange', handleVisibilityOrPageHide);
       clearReconnectTimer();
       abortPendingBootstrap();
       closeActiveSocket();
+      void snapshotWriterRef.current?.flush();
+      snapshotWriterRef.current?.dispose();
     };
   }, [
     abortPendingBootstrap,
@@ -343,6 +450,8 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
     connectionStatus,
     error,
     lastSyncAt,
+    lastSyncedIso,
+    isUsingCachedSnapshot,
     lastLatencyMs,
     replayedCount,
     reconnectAttempt,

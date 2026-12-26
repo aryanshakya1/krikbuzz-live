@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Lock, LogIn, Target, Trophy } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useIsOffline } from '../../hooks/useIsOffline';
 import { fetchMyPredictions, submitPrediction } from '../../services/api';
 import type { MatchData, PredictionBucket } from '../../types/api';
 
@@ -14,6 +15,7 @@ const BUCKETS: { value: PredictionBucket; label: string; hint: string }[] = [
 
 export function PredictionPanel({ match }: { match: MatchData }) {
   const { user } = useAuth();
+  const isOffline = useIsOffline();
   const queryClient = useQueryClient();
   const [selectedBucket, setSelectedBucket] = useState<PredictionBucket | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -79,7 +81,12 @@ export function PredictionPanel({ match }: { match: MatchData }) {
         </span>
       </div>
 
-      {!user ? (
+      {isOffline ? (
+        <div className="rounded-lg border border-[#F59E0B]/30 bg-[#F59E0B]/10 p-3.5 flex items-center gap-2.5 text-xs text-[#FDE68A]">
+          <Lock className="h-4 w-4 text-[#F59E0B] shrink-0" aria-hidden="true" />
+          <span>Predictions are unavailable while offline.</span>
+        </div>
+      ) : !user ? (
         <div className="rounded-lg border border-[#1F2937] bg-[#172033] p-4 space-y-3 text-sm">
           <p className="text-[#94A3B8] text-xs leading-relaxed">
             Sign in as a fan to predict runs in upcoming overs and climb the live leaderboard.

@@ -2,9 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { AlertCircle, UserPlus } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useIsOffline } from '../hooks/useIsOffline';
 
 export function SignupPage() {
   const { signup } = useAuth();
+  const isOffline = useIsOffline();
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -104,11 +106,15 @@ export function SignupPage() {
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={isOffline || submitting}
             className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#10B981] hover:bg-[#059669] text-[#090E17] font-semibold py-2.5 px-4 text-sm transition-colors disabled:opacity-60 cursor-pointer"
           >
             <UserPlus className="h-4 w-4" aria-hidden="true" />
-            {submitting ? 'Creating account...' : 'Create account'}
+            {isOffline
+              ? 'Signup unavailable offline'
+              : submitting
+                ? 'Creating account...'
+                : 'Create account'}
           </button>
         </form>
 

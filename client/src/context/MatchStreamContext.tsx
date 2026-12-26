@@ -21,3 +21,7 @@ export function useSharedMatchStream(): UseMatchStreamResult {
   }
   return ctx;
 }
+
+export function useOptionalMatchStream(): UseMatchStreamResult | null {
+  return useContext(MatchStreamContext);
+}

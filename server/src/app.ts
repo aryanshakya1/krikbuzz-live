@@ -17,7 +17,7 @@ const __dirname = path.dirname(__filename);
 export const DEFAULT_CLIENT_DIST_DIR = path.resolve(__dirname, '../../client/dist');
 
 const STATIC_ASSET_EXT_REGEX =
-  /\.(?:js|mjs|cjs|css|map|png|jpg|jpeg|gif|webp|svg|ico|woff|woff2|ttf|eot|json|txt|xml)$/i;
+  /\.(?:js|mjs|cjs|css|map|png|jpg|jpeg|gif|webp|svg|ico|woff|woff2|ttf|eot|json|txt|xml|webmanifest)$/i;
 
 export interface CreateAppOptions {
   serveStatic?: boolean;

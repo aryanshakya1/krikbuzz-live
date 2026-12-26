@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useIsOffline } from '../../hooks/useIsOffline';
 import { fetchInningsSummary, generateInningsSummary } from '../../services/api';
 import type { InningsSummaryResponse, MatchData } from '../../types/api';
 
@@ -27,6 +28,7 @@ function isInningsCompleted(match: MatchData, innings: 1 | 2): boolean {
 
 export function InningsSummaryPanel({ match }: { match: MatchData }) {
   const { user } = useAuth();
+  const isOffline = useIsOffline();
   const queryClient = useQueryClient();
   const [selectedInnings, setSelectedInnings] = useState<1 | 2>(() =>
     match.currentInnings === 2 && match.status === 'completed' ? 2 : 1,
@@ -248,7 +250,11 @@ export function InningsSummaryPanel({ match }: { match: MatchData }) {
           {/* On-Demand AI Enhancement Action */}
           {summary.summaryMode !== 'gemini_grounded' && (
             <div className="pt-2 border-t border-[#1F2937] flex flex-wrap items-center justify-between gap-3">
-              {!user ? (
+              {isOffline ? (
+                <span className="text-xs text-[#FDE68A]">
+                  AI summary generation is unavailable while offline.
+                </span>
+              ) : !user ? (
                 <>
                   <span className="text-xs text-[#94A3B8]">
                     Sign in to generate Gemini-ranked highlights for this innings.

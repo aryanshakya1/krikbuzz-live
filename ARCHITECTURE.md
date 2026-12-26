@@ -327,5 +327,14 @@ The competition requires:
 - **Optional Read-Aloud (`client/src/hooks/useSpeechSynthesis.ts`)**: Feature-detects `window.speechSynthesis` and `SpeechSynthesisUtterance`, prefers `en-IN` (or `en`) voices, cancels overlapping playback before speaking, never auto-plays, and cleans up on unmount/logout/cycle change.
 - **Zero Added Backend/API Cost**: Reuses `POST /api/matches/:id/ask` with zero new backend endpoints, zero new npm dependencies, zero extra Gemini keys/calls for speech, and zero audio/transcript persistence. Helmet CSP and server headers require no relaxation (`microphone` is not blocked; works on `localhost` and HTTPS).
 
+---
+
+## 20. Phase 4D — Production-Ready Offline PWA Scorecard (Dec 26, 2026)
+
+- **Manifest & Icons**: `client/public/manifest.webmanifest` (`name: "Krikbuzz Live"`, `short_name: "Krikbuzz"`, `display: "standalone"`, `#090E17` dark theme) with original `192x192`, `512x512`, and `512x512` maskable PNG icons under `client/public/icons/`.
+- **Build-Generated Service Worker (`client/public/sw.js` + `client/vite.config.ts`)**: Zero new npm dependencies; `krikbuzzPwaPrecachePlugin()` injects the exact hashed `client/dist` asset list and SHA-256 cache version at build time (`krikbuzz-shell-<hash>`). Registered in production only (`client/src/pwa/registerSw.ts`) with explicit user-triggered `SKIP_WAITING` updates. Strictly excludes `/api/*`, `/ws`, `Authorization` headers, non-`GET` mutations, and cross-origin requests; `sw.js` and `manifest.webmanifest` are served with `Cache-Control: no-cache, must-revalidate`.
+- **Bounded IndexedDB Public Snapshot Store (`client/src/pwa/offlineSnapshotStore.ts`)**: Schema `v1` (`krikbuzz-offline-db` / `matchSnapshots`), storing only public `MatchData` (score, overs, batting/bowling scorecards, result), `analytics`, and up to `20` recent public deliveries per match (max `3` match records). Validates records on read/write, rejects older `(cycle, snapshotSeq)` overwrites, coalesces live writes (`1500 ms` trailing + flush on `visibilitychange`/`pagehide`/offline), and handles unavailable IndexedDB or quota errors gracefully.
+- **Reconnection & Recovery (`client/src/hooks/useMatchStream.ts`)**: Hydrates cached snapshot immediately on cold offline start (never overwriting newer authoritative server state), disables mutations while offline, and on reconnect either resumes via `/ws?matchId=...&since=<seq>` (when session already had authoritative sync) or fetches `/snapshot` first + `/ws` (when resuming from cold offline storage across potential cycle/DB resets).
+
 
 

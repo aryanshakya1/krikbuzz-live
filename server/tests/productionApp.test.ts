@@ -30,6 +30,16 @@ describe('Phase 4B — Production Static Serving, SPA Routing, and Security', ()
       path.join(tempDistDir, 'assets', 'style.a1b2c3d4.css'),
       'body { background: #090e17; }',
     );
+    fs.writeFileSync(
+      path.join(tempDistDir, 'manifest.webmanifest'),
+      JSON.stringify({ name: 'Krikbuzz Live', short_name: 'Krikbuzz', display: 'standalone' }),
+    );
+    fs.writeFileSync(
+      path.join(tempDistDir, 'sw.js'),
+      'self.addEventListener("fetch", () => {});',
+    );
+    fs.mkdirSync(path.join(tempDistDir, 'icons'), { recursive: true });
+    fs.writeFileSync(path.join(tempDistDir, 'icons', 'icon-192.png'), Buffer.from([137, 80, 78, 71]));
   });
 
   afterAll(() => {
@@ -95,6 +105,20 @@ describe('Phase 4B — Production Static Serving, SPA Routing, and Security', ()
 
     const missingFavicon = await request(app).get('/favicon.ico');
     expect(missingFavicon.status).toBe(404);
+
+    // PWA manifest, icon, and service worker served with non-immutable caching
+    const manifestRes = await request(app).get('/manifest.webmanifest');
+    expect(manifestRes.status).toBe(200);
+    expect(manifestRes.headers['cache-control']).toContain('no-cache');
+
+    const swRes = await request(app).get('/sw.js');
+    expect(swRes.status).toBe(200);
+    expect(swRes.headers['content-type']).toMatch(/javascript/);
+    expect(swRes.headers['cache-control']).toContain('no-cache');
+
+    const iconRes = await request(app).get('/icons/icon-192.png');
+    expect(iconRes.status).toBe(200);
+    expect(iconRes.headers['content-type']).toMatch(/image\/png/);
 
     // Non-GET/HEAD requests do not fall back to index.html
     const postRoot = await request(app).post('/');

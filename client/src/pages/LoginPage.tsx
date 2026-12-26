@@ -2,9 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { AlertCircle, LogIn } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useIsOffline } from '../hooks/useIsOffline';
 
 export function LoginPage() {
   const { login } = useAuth();
+  const isOffline = useIsOffline();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -83,11 +85,11 @@ export function LoginPage() {
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={isOffline || submitting}
             className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#10B981] hover:bg-[#059669] text-[#090E17] font-semibold py-2.5 px-4 text-sm transition-colors disabled:opacity-60 cursor-pointer"
           >
             <LogIn className="h-4 w-4" aria-hidden="true" />
-            {submitting ? 'Signing in...' : 'Sign in'}
+            {isOffline ? 'Sign in unavailable offline' : submitting ? 'Signing in...' : 'Sign in'}
           </button>
         </form>
 

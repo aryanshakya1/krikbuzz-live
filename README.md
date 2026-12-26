@@ -108,6 +108,12 @@ npm start   # runs: node server/dist/index.js
 - Authenticated fans can click the microphone button in **Ask the Match** to dictate a question using native browser `SpeechRecognition` / `webkitSpeechRecognition` (`en-IN` default, `15 s` max session, `500`-char limit) and optionally listen to verified answers via `window.speechSynthesis`.
 - **Privacy & Safety**: Microphone access is strictly user-initiated; transcripts populate the editable input and **never auto-submit**; raw audio is never recorded or sent to the backend. Browser speech recognition may use the browser vendor's online speech service, and unsupported browsers retain full typed-question support. Submitted voice transcripts follow the exact same authentication, rate limits, daily budgets, and Gemini quotas as typed questions.
 
+## Offline PWA Scorecard
+- **Installability**: Includes `/manifest.webmanifest`, original branded `192x192` / `512x512` / maskable PNG icons, and `beforeinstallprompt` / iOS installation guidance in the header.
+- **First-Visit Requirement**: Fans must visit the Match Centre online at least once so the service worker (`sw.js`, production-only) caches the app shell and IndexedDB (`krikbuzz-offline-db`) stores the latest public match snapshot.
+- **Offline Behavior**: When offline (including after a full page refresh or browser restart), the Match Centre displays the last synchronized scoreboard and batting/bowling scorecards under an amber `"You're offline — showing the last synchronized scorecard."` banner with `"Last synced: ..."`, while disabling network-dependent mutations (predictions, chat, Ask/voice, AI summary generation, admin simulation, login/signup).
+- **Security & Storage Bounds**: Service worker excludes `/api/*`, `/ws`, `Authorization` requests, and mutations; IndexedDB stores only bounded public match snapshots (schema `v1`, max `3` matches, max `20` recent public balls per match) and never stores JWTs, passwords, predictions, or private AI/chat data. Browser storage retention and PWA installation support vary by browser/OS.
+
 ## Documentation
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — System design, data model, replay & scaling strategy, deployment feasibility

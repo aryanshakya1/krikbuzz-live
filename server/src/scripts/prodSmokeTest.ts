@@ -125,6 +125,23 @@ async function main() {
     if (missingAsset.status !== 404) {
       throw new Error(`Expected 404 for missing asset, got ${missingAsset.status}`);
     }
+
+    const manifestRes = await fetch(`${BASE_URL}/manifest.webmanifest`);
+    if (manifestRes.status !== 200 || !manifestRes.headers.get('cache-control')?.includes('no-cache')) {
+      throw new Error(`Unexpected /manifest.webmanifest response: ${manifestRes.status}`);
+    }
+    const swRes = await fetch(`${BASE_URL}/sw.js`);
+    if (
+      swRes.status !== 200 ||
+      !swRes.headers.get('content-type')?.includes('javascript') ||
+      !swRes.headers.get('cache-control')?.includes('no-cache')
+    ) {
+      throw new Error(`Unexpected /sw.js response: ${swRes.status}`);
+    }
+    const iconRes = await fetch(`${BASE_URL}/icons/icon-192.png`);
+    if (iconRes.status !== 200 || !iconRes.headers.get('content-type')?.includes('image/png')) {
+      throw new Error(`Unexpected /icons/icon-192.png response: ${iconRes.status}`);
+    }
     const api404 = await fetch(`${BASE_URL}/api/does-not-exist`);
     const api404Json = (await api404.json()) as { error?: string };
     if (api404.status !== 404 || api404Json.error !== 'Not Found') {

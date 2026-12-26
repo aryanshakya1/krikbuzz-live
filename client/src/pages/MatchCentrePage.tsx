@@ -33,9 +33,19 @@ const TABS: { id: TabId; label: string; icon: typeof Radio }[] = [
 ];
 
 export function MatchCentrePage() {
-  const { streamState, connectionStatus, error, reconnectNow } = useSharedMatchStream();
+  const {
+    streamState,
+    connectionStatus,
+    error,
+    lastSyncAt,
+    lastSyncedIso,
+    isUsingCachedSnapshot,
+    reconnectNow,
+  } = useSharedMatchStream();
   const [activeTab, setActiveTab] = useState<TabId>('live');
   const { match, balls, analytics } = streamState;
+  const isOffline = connectionStatus === 'offline';
+  const formattedSyncTime = lastSyncAt ?? (lastSyncedIso ? new Date(lastSyncedIso).toLocaleTimeString() : null);
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     if (event.key === 'ArrowRight') {
@@ -69,24 +79,32 @@ export function MatchCentrePage() {
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
         <div
-          role="alert"
-          className="rounded-xl border border-[#F43F5E]/30 bg-[#111827] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          role={isOffline ? 'status' : 'alert'}
+          className={`rounded-xl border bg-[#111827] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+            isOffline ? 'border-[#F59E0B]/30' : 'border-[#F43F5E]/30'
+          }`}
         >
           <div className="flex items-start gap-3">
-            <AlertCircle className="h-5 w-5 text-[#F43F5E] shrink-0 mt-0.5" aria-hidden="true" />
+            {isOffline ? (
+              <WifiOff className="h-5 w-5 text-[#F59E0B] shrink-0 mt-0.5" aria-hidden="true" />
+            ) : (
+              <AlertCircle className="h-5 w-5 text-[#F43F5E] shrink-0 mt-0.5" aria-hidden="true" />
+            )}
             <div>
               <h1 className="text-base font-semibold text-[#F8FAFC]">
-                Unable to load live match data
+                {isOffline ? 'Offline mode' : 'Unable to load live match data'}
               </h1>
               <p className="text-sm text-[#94A3B8] mt-1">
-                {error ?? 'Check that the backend server and MongoDB are running.'}
+                {isOffline
+                  ? 'No offline scorecard is available yet. Connect to the internet once to synchronize match data.'
+                  : (error ?? 'Check that the backend server and MongoDB are running.')}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={reconnectNow}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-[#172033] hover:bg-[#1F2937] text-[#F8FAFC] border border-[#1F2937] cursor-pointer shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-[#172033] hover:bg-[#1F2937] text-[#F8FAFC] border border-[#1F2937] cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#10B981]"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             Retry
@@ -102,23 +120,30 @@ export function MatchCentrePage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      {(connectionStatus === 'reconnecting' || connectionStatus === 'offline') && (
+      {(isOffline || connectionStatus === 'reconnecting' || isUsingCachedSnapshot) && (
         <div
           role="status"
-          className="rounded-xl border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm"
+          className="rounded-xl border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm"
         >
-          <div className="flex items-center gap-2.5 text-[#F8FAFC]">
-            <WifiOff className="h-4 w-4 text-[#F59E0B] shrink-0" aria-hidden="true" />
-            <span>
-              {connectionStatus === 'offline'
-                ? 'You are offline. Displayed scoreboard may be stale.'
-                : 'Reconnecting to live stream — preserving last known score and recovering missed balls.'}
-            </span>
+          <div className="flex items-start sm:items-center gap-2.5 text-[#F8FAFC]">
+            <WifiOff className="h-4 w-4 text-[#F59E0B] shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+            <div className="space-y-0.5">
+              <span className="block font-medium text-[#FDE68A]">
+                {isOffline
+                  ? "You're offline — showing the last synchronized scorecard."
+                  : 'Reconnecting to live stream — preserving last known score and recovering missed deliveries.'}
+              </span>
+              {formattedSyncTime && (
+                <span className="block text-xs text-[#FCD34D]/80 tabular-nums">
+                  Last synced: {formattedSyncTime}
+                </span>
+              )}
+            </div>
           </div>
           <button
             type="button"
             onClick={reconnectNow}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium bg-[#172033] hover:bg-[#1F2937] text-[#F8FAFC] border border-[#1F2937] cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#172033] hover:bg-[#1F2937] text-[#F8FAFC] border border-[#1F2937] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#10B981]"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Retry Now

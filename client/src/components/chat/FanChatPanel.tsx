@@ -206,11 +206,19 @@ export function FanChatPanel({
           >
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                connectionStatus === 'live' ? 'bg-[#10B981]' : 'bg-[#F59E0B]'
+                connectionStatus === 'live'
+                  ? 'bg-[#10B981]'
+                  : connectionStatus === 'offline'
+                    ? 'bg-[#F43F5E]'
+                    : 'bg-[#F59E0B]'
               }`}
               aria-hidden="true"
             />
-            {connectionStatus === 'live' ? 'Live' : 'Syncing'}
+            {connectionStatus === 'live'
+              ? 'Live'
+              : connectionStatus === 'offline'
+                ? 'Offline'
+                : 'Syncing'}
           </span>
         </div>
       </div>
@@ -320,7 +328,12 @@ export function FanChatPanel({
 
       {/* Composer */}
       <div className="p-4 sm:px-5 border-t border-[#1F2937] bg-[#0F1624] space-y-2.5">
-        {!user ? (
+        {connectionStatus === 'offline' ? (
+          <div className="flex items-center gap-2 text-xs text-[#FDE68A]">
+            <Lock className="h-4 w-4 text-[#F59E0B] shrink-0" aria-hidden="true" />
+            <span>Fan chat submission is unavailable while offline.</span>
+          </div>
+        ) : !user ? (
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
             <span className="text-[#94A3B8]">Sign in as a fan to join live match chat.</span>
             <div className="flex items-center gap-2">
