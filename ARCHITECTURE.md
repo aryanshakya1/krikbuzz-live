@@ -349,5 +349,163 @@ The competition requires:
   - Outbound push volume (~`250` wickets/day at `2500 ms` cadence): `~6,250` req/day at `25` subs (default), `~12,500` req/day at `50` subs, `~50,000` req/day at `200` subs, `~125,000` req/day at `500` subs.
 - **Horizontal Scaling Note**: The in-memory `WicketPushDispatcher` queue and deduplication set assume a single Render Web Service instance (`numInstances: 1`). Multi-instance scaling would require a shared Redis/BullMQ queue or leader election.
 
+---
+
+## 22. Phase 5B.1 & 5B.2 — Multi-Theme Broadcast UI & Original Branding (Dec 26, 2026)
+
+- **Four Accessible Themes**: Semantic CSS custom properties in `client/src/index.css` (`Stadium Midnight`, `Ivory Pavilion`, `Electric Arena`, `Royal Turf`), applied synchronously before paint via CSP-safe external `client/public/theme-init.js` and persisted in `localStorage`. `ThemeProvider` wraps above `AuthProvider` and `MatchStreamProvider` so switching themes never reconnects WebSockets or resets match/auth state.
+- **Original Broadcast Identity**: Custom Broadcast Ball SVG logo (`favicon.svg`, `BrandLogo.tsx`), regenerated anti-aliased `192`/`512`/maskable PNG icons, and original SVG team crests for `MUM` and `BLR` (`TeamLogo.tsx`, `2.88 KB` combined SVGs) with automatic monogram fallbacks.
+- **UX & Commentary Precision**: Compact scoreboard with inline `CRR`, `balls left`, `Tgt`, and `RRR`, adjacent team crests, 2nd-innings chase progress meter, live-only boundary/wicket flash animations (respecting `prefers-reduced-motion`), human-readable dismissal labels (`formatDismissalLabel`), natural cricket dismissal grammar (run-outs never credited to bowlers), and read-only guest prediction bucket preview.
+
+---
+
+## 23. Architecture Diagrams (Mermaid)
+
+### 23.1 High-Level System Architecture
+```mermaid
+flowchart LR
+  Fan["Fan / Admin Browser (PWA + Voice + Push)"] -->|"HTTPS /api/* & WSS /ws"| Express["Single-Origin Express Server (Node 24)"]
+  Express --> SPA["Static React SPA (client/dist)"]
+  Express --> Sim["Single MatchSimulator (2500ms)"]
+  Express --> WS["Native WebSocket Hub (/ws)"]
+  Express --> AI["Gemini AI Service + Quota Manager"]
+  Express --> Push["WicketPushDispatcher (web-push)"]
+  Sim --> Mongo["MongoDB Atlas M0 (Replica Set)"]
+  Express --> Mongo
+  AI --> Gemini["Google Gemini API (Flash Lite)"]
+  Push --> PushSvc["FCM / WNS Push Services"]
+```
+
+### 23.2 Cricket Simulator & Transactional Persistence
+```mermaid
+sequenceDiagram
+  participant T as Scheduler (2500ms)
+  participant L as Match Lock (inFlightByMatch)
+  participant E as Cricket Engine
+  participant DB as MongoDB Transaction
+  participant Em as EventEmitter (Post-Commit)
+  T->>L: Acquire lock for "demo"
+  L->>E: applyDelivery / advanceMatchPhase
+  E-->>L: nextState + compact v2 Ball
+  L->>DB: Insert Ball + Update Match + Settle Over Predictions
+  DB-->>L: Commit OK
+  L->>Em: Emit ballCommitted / phaseChanged / leaderboardUpdated
+```
+
+### 23.3 WebSocket Connection & Event Delivery
+```mermaid
+flowchart TD
+  C["Client connects /ws?matchId=demo&since=seq"] --> V{"Valid matchId, since & Origin?"}
+  V -- "No" --> Close["Close (1008 / 403 / 4004)"]
+  V -- "Yes" --> Buf["Register client in 'replaying' mode + liveBuffer"]
+  Buf --> HW["Read Match.lastSeq high-water mark H"]
+  HW --> Q["Query MongoDB Balls where seq > since AND seq <= H"]
+  Q --> SendR["Send historical 'ball' events in seq order"]
+  SendR --> Drain["Drain liveBuffer where seq > lastSentSeq"]
+  Drain --> Sync["Send 'sync' frame & switch mode to 'live'"]
+```
+
+### 23.4 WebSocket Disconnect, Replay & Reconnection
+```mermaid
+sequenceDiagram
+  participant Client as React Client (useMatchStream)
+  participant Hub as WebSocketHub
+  participant DB as MongoDB Balls
+  Client--xHub: Network drop (lastSeq = 120)
+  Note over Client: Exponential backoff + Offline banner
+  Client->>Hub: Reconnect /ws?matchId=demo&since=120
+  Hub->>DB: Find seq > 120 ordered asc
+  DB-->>Hub: Balls 121..125
+  Hub-->>Client: Replay 121..125 + sync
+  Hub-->>Client: Live stream 126, 127... (0 gaps, 0 dupes)
+```
+
+### 23.5 Prediction Submission, Locking & Settlement
+```mermaid
+flowchart LR
+  Sub["POST /api/matches/:id/predictions"] --> Auth["JWT + fan role"]
+  Auth --> Lock["runWithMatchLock(matchId)"]
+  Lock --> Check{"Over not started?"}
+  Check -- "No" --> R409["409 Locked / 400 Invalid"]
+  Check -- "Yes" --> Insert["Insert Prediction (unique index)"]
+  Insert --> Pend["status: pending"]
+  Pend --> OverEnd["Over completes (Ball committed)"]
+  OverEnd --> Settle["Idempotent settlement (10 / 3 / 0 pts)"]
+  Settle --> LB["Broadcast 'leaderboard' over WS"]
+```
+
+### 23.6 AI Moderation Pipeline
+```mermaid
+flowchart TD
+  Msg["POST /api/matches/:id/chat"] --> Rate["Sliding Window (5 msgs / 10s)"]
+  Rate -- "Exceeded" --> E429["429 Too Many Requests"]
+  Rate -- "OK" --> Det["Deterministic Safety & Prompt-Injection Filter"]
+  Det -- "Blocked" --> E422a["422 Rejected (0 AI cost)"]
+  Det -- "Pass" --> Cache{"Moderation Cache Hit?"}
+  Cache -- "Yes" --> Decision["Allow / Reject"]
+  Cache -- "No" --> Gem["Gemini Moderation (fail-closed) + Daily Budget"]
+  Gem -- "Unavailable" --> E503["503 Service Unavailable"]
+  Gem -- "Abusive" --> E422b["422 Rejected"]
+  Gem -- "Allowed" --> Save["Persist ChatMessage + WS Broadcast"]
+```
+
+### 23.7 Grounded Ask the Match Pipeline
+```mermaid
+flowchart LR
+  Q["POST /api/matches/:id/ask"] --> Auth["JWT + Rate Limit + Daily Budget"]
+  Auth --> Cache{"Snapshot-aware Cache?"}
+  Cache -- "Hit" --> Resp["Return Cached Verified Answer"]
+  Cache -- "Miss" --> Intent["Gemini Intent Classification"]
+  Intent --> Tools["10 Whitelisted Read-Only Retrieval Tools"]
+  Tools --> Facts["Verified Match Facts (MongoDB)"]
+  Facts --> Plan["Gemini Constrained AnswerPlan (Strict Zod)"]
+  Plan --> Render["Server-Owned Template Renderer (No Freeform Numbers)"]
+  Render --> Resp
+```
+
+### 23.8 Offline PWA Architecture
+```mermaid
+flowchart TD
+  Online["Online Visit"] --> SW["Register sw.js (App Shell Precache)"]
+  Online --> IDB["IndexedDB (krikbuzz-offline-db v1, max 3 matches, max 20 balls)"]
+  Offline["Offline / Refresh"] --> Shell["sw.js Serves Cached App Shell"]
+  Shell --> Hydrate["useMatchStream Hydrates Public Snapshot"]
+  Hydrate --> UI["Amber 'CACHED · OFFLINE' Banner + Mutations Disabled"]
+  UI --> Rec["Back Online -> Snapshot + /ws?since=seq"]
+```
+
+### 23.9 Wicket Push Notification Pipeline
+```mermaid
+flowchart LR
+  Ball["Committed Wicket Ball (post-commit)"] --> Emit["matchSimulator.onBallCommitted"]
+  Emit --> Disp["WicketPushDispatcher (dedup + bounded queue/concurrency)"]
+  Disp --> Subs["Query PushSubscription (FCM / WNS allowlist)"]
+  Subs --> Send["web-push sendNotification (VAPID, TTL=60s, no redirects)"]
+  Send -- "404 / 410" --> Del["Conditional Delete ({ _id, endpoint })"]
+  Send -- "201" --> SW["Browser sw.js 'push' -> OS Notification"]
+```
+
+---
+
+## 24. Scaling to 100,000 Concurrent Fans
+
+*Clearly distinguishing **implemented architecture** (single-instance Render Free) from **proposed future architecture** (requiring paid/managed infrastructure beyond ₹0).*
+
+1. **First Bottleneck (Single Node.js Process)**:
+   - One Render Free instance (`512 MB` RAM, `~0.1 CPU`) will hit **CPU event-loop saturation and outbound fan-out bandwidth** long before MongoDB limits. Sending a `1 KB` JSON frame to `100,000` WebSocket sockets every `2.5 s` requires `~100 MB` per tick (`~320 Mbps` outbound sustained) and exceeds single-process socket/memory limits.
+2. **Proposed WebSocket Fan-Out & Horizontal Scaling**:
+   - Place a **Layer-7 load balancer** (with WebSocket upgrade support) in front of `N` stateless WebSocket gateway instances (e.g., `20–50` pods handling `2,000–5,000` connections each).
+   - Introduce **Redis Pub/Sub** (or NATS/Kafka) with separate `pub`/`sub` connections so the single authoritative simulator publishes committed `ball`, `phase`, `leaderboard`, and `chat` events once, and every gateway fans out to its local sockets.
+3. **Database Read/Write Considerations**:
+   - Writes remain **single-writer** (one authoritative simulator committing `1` ball every `2.5 s` — trivial for MongoDB).
+   - Reads during **reconnection storms** (`100,000` clients reconnecting with `?since=seq`) would overwhelm MongoDB if uncached. Mitigate with **shared Redis/in-memory ring buffer** of the last `500` committed balls + **read replicas** + **jittered exponential reconnect backoff**.
+4. **Distributed Coordination Requirements**:
+   - **Simulator ownership**: Leader election (e.g., Redis lease or MongoDB lease doc) ensuring exactly one active simulator.
+   - **Prediction locking**: Move from process-local `runWithMatchLock` to MongoDB atomic transaction/conditional check across instances.
+   - **Rate limits & AI quotas**: Move `express-rate-limit` and `SlidingWindowRateLimiter` / Gemini RPM-TPM windows to Redis.
+   - **Wicket push**: Enqueue wicket jobs to a shared queue (e.g., BullMQ) with idempotency key `wicket:<matchId>:<cycle>:<seq>` so push notifications fire once.
+5. **Why Omitted in Production Today**:
+   - Audited in Phase 4F.1: running even **two** 24/7 Render Free services consumes `~1,488 h/mo` (exceeding Render's `750 h/mo` workspace cap in `~15.6` days), and `1.07M+` monthly deliveries exceed Upstash Free's `500k` command limit in `~14` days. Staying single-instance keeps production strictly at **₹0** through January 31, 2027.
+
 
 

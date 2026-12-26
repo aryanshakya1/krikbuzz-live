@@ -297,24 +297,49 @@ Authenticated endpoint (`requireAuth`) that generates and persists Gemini highli
     `{ "type": "match_state", "match": { ... } }`
   - Real-time leaderboard update after committed over settlement:
     `{ "type": "leaderboard", "matchId": "demo", "leaderboard": [ ...LeaderboardEntry ] }` *(never carries a ball `seq`)*
+  - Real-time moderated fan chat broadcast:
+    `{ "type": "chat", "matchId": "demo", "message": { "id": "...", "matchId": "demo", "userId": "...", "displayName": "...", "text": "...", "createdAt": "..." } }` *(never carries a ball `seq`)*
 
 ---
 
-## 5. Web Push Notification Endpoints (Phase 4E)
+## 5. Fan Chat, Grounded Ask AI & Innings Summaries (Implemented)
+
+### `GET /api/matches/:id/chat?before=<cursor>&limit=30` *(Public)*
+- Returns paginated approved chat messages (`messages`, `nextCursor`, `hasMore`).
+
+### `POST /api/matches/:id/chat` *(Authenticated, `fan` role only)*
+- Rate limit: **`5` requests / `10 s`** per user (`HTTP 429`).
+- Daily moderation budget: `60`/user/day (Pacific Time reset, persisted in MongoDB).
+- Request: `{ "text": "What a brilliant six!" }` (`1–280` chars)
+- Response (`201 Created`): `{ "message": { "id": "...", "matchId": "demo", "userId": "...", "displayName": "...", "text": "...", "createdAt": "..." } }`
+- Errors: `400` invalid input, `401` unauthenticated, `403` non-fan role, `404` unknown match, `422` rejected by safety/prompt-injection/AI moderation, `429` rate limit/daily budget, `503` AI moderation unavailable (fail-closed).
+
+### `POST /api/matches/:id/ask` *(Authenticated)*
+- Rate limit: `5` requests / `60 s` per user (`ASK_RATE_LIMIT_MAX`), daily budget `20`/user/day.
+- Request: `{ "question": "Who has scored the most runs?" }`
+- Response (`200 OK`): `{ "answer": "...", "sources": [...], "asOfSeq": 124, "cycle": 1, "innings": 1, "asOfOvers": "10.2", "cached": false, "answerMode": "gemini_grounded | deterministic_fallback | safe_refusal" }`
+- Errors: `400` invalid question, `401` unauthenticated, `404` unknown match, `429` rate limit/budget.
+
+### `GET /api/matches/:id/innings/:innings/summary?cycle=<optional>` *(Public)*
+- Returns deterministic or persisted Gemini-enhanced 3-highlight summary for a completed innings (`innings`: `1` or `2`).
+- Errors: `400` invalid innings/cycle, `404` innings not completed or not found.
+
+### `POST /api/matches/:id/innings/:innings/summary/generate` *(Authenticated)*
+- Rate limit: `3` requests / `60 s` per user, daily budget `5`/user/day.
+- Request body (optional): `{ "cycle": 1 }`
+- Enhances and persists Gemini-ranked 3 verified highlights for the completed innings.
+
+---
+
+## 6. Web Push Notification Endpoints (Phase 4E)
 
 - `GET /api/push/config` *(public)*
   - Response `200`: `{ "enabled": boolean, "publicKey": string | null }` (never exposes `VAPID_PRIVATE_KEY` or `VAPID_SUBJECT`)
 - `GET /api/push/status?matchId=demo&endpoint=<optional>` *(Authenticated)*
   - Response `200`: `{ "subscribed": boolean, "endpointRegisteredForUser": boolean, "subscriptionCount": number }`
-- `POST /api/push/subscribe` *(Authenticated, rate-limited)*
+- `POST /api/push/subscribe` *(Authenticated, rate-limited: `20` / `15 min`)*
   - Body: `{ "matchId": "demo", "subscription": { "endpoint": string, "expirationTime"?: number | null, "keys": { "p256dh": string, "auth": string } } }`
   - Responses: `201` `{ "subscribed": true, "matchId": "demo" }`, `400` invalid endpoint/keys, `401` unauthenticated, `404` unknown match, `409` endpoint belongs to another user or per-user limit (`3`) reached, `429` rate limit, `503` push disabled or global capacity (`25` default, configurable up to `500`) reached.
-- `POST /api/push/unsubscribe` *(Authenticated, rate-limited)*
+- `POST /api/push/unsubscribe` *(Authenticated, rate-limited: `20` / `15 min`)*
   - Body: `{ "endpoint": string }`
   - Response `200`: `{ "removed": boolean }`
-
----
-
-## 6. Upcoming Contracts (Scheduled for Dec 24–25)
-- `POST /api/matches/:id/chat`
-- `POST /api/matches/:id/ask`

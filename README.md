@@ -1,127 +1,186 @@
-# Krikbuzz Live
+<div align="center">
+  <img src="./client/public/favicon.svg" alt="Krikbuzz Live logo" width="64" height="64" />
+  <h1>Krikbuzz Live</h1>
+  <p><strong>Every ball. Every moment. Beyond the score.</strong></p>
+  <p>
+    Real-time T20 cricket match centre built with React, TypeScript, Express, MongoDB Atlas,
+    native WebSockets, and grounded Gemini AI — built for <strong>India AI Open Round 2</strong>.
+  </p>
+  <p>
+    <a href="https://krikbuzz-live-6ih9.onrender.com"><strong>Live App</strong></a> ·
+    <a href="https://github.com/aryanshakya1/krikbuzz-live"><strong>GitHub Repository</strong></a> ·
+    <a href="./ARCHITECTURE.md"><strong>Architecture</strong></a> ·
+    <a href="./docs/API.md"><strong>API Docs</strong></a> ·
+    <a href="./docs/FEATURE_STATUS.md"><strong>Feature Status</strong></a>
+  </p>
+  <p>
+    <a href="https://github.com/aryanshakya1/krikbuzz-live/actions">
+      <img src="https://github.com/aryanshakya1/krikbuzz-live/actions/workflows/ci.yml/badge.svg" alt="CI Status" />
+    </a>
+  </p>
+</div>
 
-**Every ball. Every moment. Beyond the score.**
+---
 
-Krikbuzz Live is a real-time, AI-powered cricket match centre built with the MERN stack and TypeScript for Round 2 of the India AI Open.
+## Overview
 
-## Current Status (Day 1 — December 22, 2026)
+**Krikbuzz Live** is a full-stack, mobile-first cricket broadcasting platform featuring an always-live simulated T20 match (`demo`) generating one delivery every **2.5 seconds** with automatic innings and match-cycle rotation, strict monotonic ball sequencing, ACID MongoDB persistence, ordered WebSocket replay, over predictions, AI-moderated fan chat, grounded match Q&A, innings summaries, and three bonus features (Offline PWA, Voice Q&A, and Wicket Push Notifications).
 
-- [x] Day 0: Monorepo initialized, `/api/health`, `/api/status`, MongoDB Atlas, CI, docs
-- [x] Day 1 (M1): JWT auth (`signup`, `login`, `me`), `fan`/`admin` RBAC, rate limiting, `seed:admin` script
-- [x] Day 1 (M2): `Match` & `Ball` models, pure deterministic T20 scoring engine, serialized `demo` simulator (~2.5s/ball), Match & `/simulate` APIs
-- [x] Day 1 Frontend: Live `demo` scoreboard & ball feed (temporary 2.5s TanStack Query polling; WebSockets on Day 2), Login, Signup, Admin controls, `/system-status`
-- [x] Day 2 (M3 + M7): Native `ws` hub on `/ws`, race-safe ordered replay, heartbeat & backpressure, `/api/matches/:id/snapshot`, Recharts analytics, batting/bowling scorecards, 50-client WS load test (`max 10 ms` local latency, 0 missing/duplicates)
-- [x] Day 3 (M4): Over Predictions (`0-5`, `6-10`, `11+`), server-side locking on first delivery (including wides/no-balls), idempotent settlement (`10/3/0` pts), persistent live leaderboard, and real-time `type: "leaderboard"` WS updates
-- [x] Day 3 (Phase 3A + M5): Gemini AI integration (`gemini-3.5-flash-lite` / `gemini-3.1-flash-lite`), persistent purpose-isolated quota manager, real-time fan chat, 5-per-10s rate limiting, deterministic + AI moderation, LRU cache, and `type: "chat"` WS broadcast
-- [x] Day 3 (Phase 3D): Deterministic factual ball-by-ball commentary engine (425 AI-authored templates, 0 runtime API calls, 0 DB storage overhead)
-- [x] Day 3 (Phase 3E): Grounded Ask the Match AI assistant (`POST /api/matches/:id/ask`, whitelisted read-only tools, constrained Gemini Answer Plan + server-rendered facts, safe refusals, LRU cache, `5/60s` + `20/day` budgets)
-- [x] Day 3 (Phase 3F): Gold AI Innings Summaries (`GET /api/matches/:id/innings/:innings/summary` + `POST .../generate`, 3 verified server-rendered highlights, historical cycle reconstruction, persistent `InningsSummary` cache, `3/60s` + `5/day` budgets)
-- [ ] Day 4 (M6): Async AI commentary & deployment hardening
-- [ ] Day 5: Full E2E/load tests, security review, production deployment
+- **Live Deployment**: [https://krikbuzz-live-6ih9.onrender.com](https://krikbuzz-live-6ih9.onrender.com)
+- **Source Code**: [https://github.com/aryanshakya1/krikbuzz-live](https://github.com/aryanshakya1/krikbuzz-live)
+- **Infrastructure Budget**: **₹0** (Render Free Web Service + MongoDB Atlas M0 + Gemini free tier)
 
-## Tech Stack
+> **Screenshots**: Genuine desktop/mobile screenshots are not yet committed to the repository. Add screenshots to `docs/screenshots/` if desired prior to submission.
 
-- **Frontend**: React 18, Vite, TypeScript, Tailwind CSS v4, Lucide React
-- **Backend**: Node.js, Express, TypeScript, Mongoose, Zod, Helmet, CORS
-- **Testing & Quality**: Vitest, Supertest, Testing Library, ESLint, Prettier, GitHub Actions
+---
 
-## Local Setup
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| **Frontend** | React 18, TypeScript, Vite 5, Tailwind CSS v4, TanStack Query, React Router 7, Recharts, Lucide React |
+| **Backend** | Node.js 24 LTS, Express 4, TypeScript, Mongoose 9, native `ws` WebSockets, Zod 4, Helmet, `bcryptjs`, `jsonwebtoken`, `web-push` |
+| **Database** | MongoDB Atlas M0 (replica set ACID transactions; standalone fallback with replay recovery) |
+| **AI** | Google Gemini API (`@google/genai`: `gemini-3.5-flash-lite` primary Q&A/summary, `gemini-3.1-flash-lite` primary moderation & fallback) |
+| **Testing & CI** | Vitest, Supertest, React Testing Library, `mongodb-memory-server`, ESLint 9, GitHub Actions |
+
+---
+
+## Key Features
+
+- **Four Accessible Stadium Themes** (zero flash via CSP-safe `/theme-init.js`, persisted in `localStorage`, live switching without WebSocket reconnection):
+  - **Stadium Midnight** (default dark slate & emerald)
+  - **Ivory Pavilion** (crisp daytime editorial light mode)
+  - **Electric Arena** (T20 floodlit indigo & sky/violet)
+  - **Royal Turf** (deep outfield green & heritage gold, WCAG AA+ verified)
+- **Original Broadcast Identity**: Custom Broadcast Ball SVG logo, favicon, regenerated `192`/`512`/maskable PNG icons, and original SVG crests for **Mumbai Mavericks (MUM)** and **Bengaluru Blazers (BLR)**.
+- **Always-Live T20 Simulation (`demo`)**: Processing-aware `2500 ms` scheduler, deterministic cricket rules (wides, no-balls, free hits, run-outs, LBW, bowled, caught), compact v2 BSON storage (~54% smaller than legacy v1), strictly increasing global `seq`, and automatic restart recovery.
+- **Native WebSockets & Ordered Replay**: Single-origin `/ws?matchId=demo&since=seq` with live buffering during historical replay, heartbeat monitoring, backpressure limits, and gap-free recovery. Verified with **50 concurrent clients / 900/900 deliveries / 10/10 reconnects**.
+- **Over Predictions & Live Leaderboard**: Server-authoritative bucket predictions (`0-5`, `6-10`, `11+`), mutex-serialized locking before ball 1 of an over (including upcoming Over 1 during breaks), compound unique index, idempotent settlement (`10` exact / `3` adjacent / `0` otherwise), real-time leaderboard broadcasts, and guest bucket preview.
+- **AI-Moderated Fan Chat**: Authenticated `fan` posting, `5` messages / `10 s` sliding-window rate limit (`429`), deterministic prompt-injection/safety filter + fail-closed Gemini moderation (`422` rejected / `503` unavailable), persistent per-user daily budget, and bounded caching.
+- **Grounded Ask the Match AI**: Read-only match-data retrieval tools (`10` whitelisted tools), Gemini intent classification and constrained answer planning, server-owned factual rendering (zero invented stats), snapshot-aware caching, and deadline-bounded fallback.
+- **Ball-by-Ball Commentary**: **425** genuinely distinct AI-authored deterministic templates rendered at zero runtime LLM cost and zero extra Ball storage, with natural cricket grammar and non-attribution of run-outs to bowlers.
+- **Innings Summaries**: Automatic deterministic three-highlight summaries for every completed innings, with persistent on-demand **Gemini AI** enhancement.
+- **Bonus 1 — Offline PWA Scorecard**: Installable web app (`manifest.webmanifest`), build-generated service worker precaching (`sw.js`), bounded public IndexedDB snapshot store (`v1`, max 3 matches, max 20 recent balls), clear `CACHED · OFFLINE` indicators, and safe reconnect recovery.
+- **Bonus 2 — Voice-Based Ask the Match**: Native browser `SpeechRecognition` (`en-IN` default, editable transcript, never auto-submits) and optional `speechSynthesis` read-aloud.
+- **Bonus 3 — Wicket Push Notifications**: Genuine background Web Push (`web-push` + VAPID), SSRF-hardened endpoint validation (Chrome FCM & Edge WNS only), atomic subscription limits (`3`/user, `25` global default), conditional `404`/`410` cleanup, non-blocking post-commit dispatch, and logout cleanup.
+
+---
+
+## Architecture Overview
+
+Express serves the compiled React SPA (`client/dist`), REST API (`/api/*`), native WebSocket endpoint (`/ws`), and a single authoritative `MatchSimulator` from one origin on `0.0.0.0:$PORT`.
+
+See [ARCHITECTURE.md](./ARCHITECTURE.md) for all **9 Mermaid diagrams**, MongoDB schema/index details, storage capacity projections, and the **Scaling to 100,000 Concurrent Fans** design section.
+
+---
+
+## Local Setup (Windows, macOS & Linux)
 
 ### Prerequisites
-- Node.js 24 LTS (`>=24.0.0 <25.0.0`, pinned in `.node-version`)
-- npm >= 10
-- Optional: MongoDB Atlas connection string (required in `NODE_ENV=production`)
+- **Node.js 24 LTS** (`>=24.0.0 <25.0.0`, see `.node-version`)
+- **npm** (bundled with Node.js 24)
+- **MongoDB** (use an isolated local instance or dedicated free **MongoDB Atlas M0** cluster — never point local dev/tests at the production database)
 
-### 1. Install dependencies
-```bash
-npm install
-```
-
-### 2. Configure environment variables
-Copy the example files:
-```bash
-cp server/.env.example server/.env
-cp client/.env.example client/.env
-```
-Edit `server/.env` and set `MONGODB_URI` if you have a MongoDB instance ready.
-
-### 3. Seed an admin account (optional, for `/admin` and `POST /api/matches/demo/simulate`)
-Set `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `ADMIN_NAME` in `server/.env`, then run:
-```bash
-npm run seed:admin --workspace=server
-```
-
-### 4. Run development servers
-Starts both backend (`http://localhost:4000`) and frontend (`http://localhost:5173` with `/api` proxy):
-```bash
-npm run dev
-```
-
-### 5. Run tests, lint, typecheck, and build
-```bash
-npm test
-npm run lint
-npm run typecheck
-npm run build
-```
-
-### 6. Run 50-client WebSocket load test
-```bash
-npm run test:ws-load --workspace=server
-```
-Measured isolated local result (50 clients, 18 deliveries, 10 client disconnects + reconnects): **900/900** events delivered, **0** missing, **0** duplicates, **0** out-of-order, median **6 ms**, p95 **9 ms**, p99 **10 ms**, max **10 ms**. *(Note: local loopback load testing verifies hub fan-out and replay logic, not public internet latency.)*
-```bash
-npm test
-npm run lint
-npm run typecheck
-npm run build
-```
-
-## Production Build & Single-Origin Deployment (Render + MongoDB Atlas M0)
-
-Express serves the compiled React frontend (`client/dist`), `/api/*`, and `/ws` from a single origin on `0.0.0.0:$PORT`:
+### Installation
 
 ```bash
+git clone https://github.com/aryanshakya1/krikbuzz-live.git
+cd krikbuzz-live
 npm ci
-npm run build
-npm start   # runs: node server/dist/index.js
 ```
 
-### Proposed Render Web Service Settings (`render.yaml`)
-- **Service type**: Web Service (`numInstances: 1`, `plan: free`)
-- **Branch**: `main`
-- **Runtime**: Node.js (`24`, via `.node-version`)
-- **Build command**: `npm ci && npm run build`
-- **Start command**: `npm start`
-- **Health check path**: `/api/health` (returns `{"status":"ok"}`)
+### Environment Configuration
 
-### Admin Initialization in Production
-- Public `/api/auth/signup` always assigns `role: "fan"`.
-- Preferred: run `npm run seed:admin --workspace=server` with `MONGODB_URI`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`.
-- Free-tier fallback (no interactive shell): set `ADMIN_BOOTSTRAP_ON_STARTUP=true` temporarily alongside `ADMIN_EMAIL` / `ADMIN_PASSWORD`, restart once, then set `ADMIN_BOOTSTRAP_ON_STARTUP=false` again. Passwords are never logged.
+Copy `server/.env.example` to `server/.env` (never commit `.env`):
 
-### Free-Tier Operational Limitations
-- Render Free Web Services sleep after ~15 minutes of inactivity and may restart periodically; cold starts pause the simulator until woken.
-- MongoDB Atlas M0 (`512 MiB` logical limit) approaches capacity under High activity (`~510.51 MiB` over 39 days at `2500 ms`) and requires post-deployment storage monitoring.
+- **macOS / Linux**:
+  ```bash
+  cp server/.env.example server/.env
+  ```
+- **Windows (PowerShell)**:
+  ```powershell
+  Copy-Item server\.env.example server\.env
+  ```
 
-## Voice-Based Ask the Match (Bonus Feature)
-- Authenticated fans can click the microphone button in **Ask the Match** to dictate a question using native browser `SpeechRecognition` / `webkitSpeechRecognition` (`en-IN` default, `15 s` max session, `500`-char limit) and optionally listen to verified answers via `window.speechSynthesis`.
-- **Privacy & Safety**: Microphone access is strictly user-initiated; transcripts populate the editable input and **never auto-submit**; raw audio is never recorded or sent to the backend. Browser speech recognition may use the browser vendor's online speech service, and unsupported browsers retain full typed-question support. Submitted voice transcripts follow the exact same authentication, rate limits, daily budgets, and Gemini quotas as typed questions.
+Minimum local values in `server/.env`:
 
-## Offline PWA Scorecard
-- **Installability**: Includes `/manifest.webmanifest`, original branded `192x192` / `512x512` / maskable PNG icons, and `beforeinstallprompt` / iOS installation guidance in the header.
-- **First-Visit Requirement**: Fans must visit the Match Centre online at least once so the service worker (`sw.js`, production-only) caches the app shell and IndexedDB (`krikbuzz-offline-db`) stores the latest public match snapshot.
-- **Offline Behavior**: When offline (including after a full page refresh or browser restart), the Match Centre displays the last synchronized scoreboard and batting/bowling scorecards under an amber `"You're offline — showing the last synchronized scorecard."` banner with `"Last synced: ..."`, while disabling network-dependent mutations (predictions, chat, Ask/voice, AI summary generation, admin simulation, login/signup).
-- **Security & Storage Bounds**: Service worker excludes `/api/*`, `/ws`, `Authorization` requests, and mutations; IndexedDB stores only bounded public match snapshots (schema `v1`, max `3` matches, max `20` recent public balls per match) and never stores JWTs, passwords, predictions, or private AI/chat data. Browser storage retention and PWA installation support vary by browser/OS.
+```env
+PORT=4000
+NODE_ENV=development
+CLIENT_ORIGIN=http://localhost:5173
+MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>/krikbuzz-dev?retryWrites=true&w=majority
+JWT_SECRET=replace-with-32-plus-char-random-secret
+SIMULATOR_ENABLED=true
+SIMULATOR_INTERVAL_MS=2500
+AI_ENABLED=false
+PUSH_ENABLED=false
+```
 
-## Wicket Web Push Notifications
-- **Setup**: Generate VAPID keys once (`npm run push:vapid --workspace=server`), set `PUSH_ENABLED=true`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` in `server/.env` (or Render Environment Variables). Leave `PUSH_ENABLED=false` to disable push gracefully.
-- **User Opt-In**: Authenticated users click the **Bell** icon in the header and explicitly click **Enable Wicket Alerts** (never auto-prompted on load). Browser permissions, background delivery, and incognito restrictions vary by browser/OS.
-- **Security & Non-Blocking Delivery**: Restricts subscription endpoints to HTTPS Chrome (`fcm.googleapis.com`) and Edge (`*.notify.windows.com`) push services, enforces per-user (`3`) and global (`25` default, configurable up to `500`) subscription caps, cleans up `404`/`410` expired endpoints, unsubscribes on logout, and dispatches asynchronously post-commit without blocking the `2500 ms` cricket simulator.
+Optional client overrides (`client/.env.example`): leave `VITE_API_BASE_URL` and `VITE_WS_URL` empty for same-origin / Vite proxy operation.
+
+### Running Locally
+
+```bash
+# Development (starts Express + Vite proxy on http://localhost:5173)
+npm run dev
+
+# Single-origin production build locally (serves UI, /api/*, and /ws on PORT)
+npm run build
+npm start
+```
+
+---
+
+## Accounts & Roles
+
+- **Fan Registration (Public)**: Create any test fan account via `/signup` or `POST /api/auth/signup`. Public signup **always** assigns `role: "fan"` and ignores client-supplied roles.
+- **Admin Initialization (Privileged)**: Never expose admin credentials in source code or documentation. Seed an admin account safely with:
+  ```bash
+  npm run seed:admin --workspace=server
+  ```
+  Requires `MONGODB_URI`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `ADMIN_NAME` in `server/.env`. For free-tier hosting without an interactive shell, see [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md).
+- **Demo Accounts**: No hardcoded demo passwords are shipped. Judges can register a fresh fan account instantly via `/signup`.
+
+---
+
+## Testing & Verification Commands
+
+All automated tests run against isolated ephemeral `MongoMemoryServer` / `MongoMemoryReplSet` databases and mocked AI/push providers:
+
+```bash
+npm run lint                                # ESLint across workspaces
+npm run typecheck                           # Strict TypeScript check (server + client)
+npm test                                    # Full suite (157/157: 103 server + 54 client)
+npm run build                               # Production builds (server/dist + client/dist)
+npm audit --omit=dev                        # Production dependency audit (0 vulnerabilities)
+npm run smoke:prod --workspace=server       # Compiled single-origin production smoke test
+npm run test:ws-load --workspace=server     # 50-client / 900-event WebSocket load benchmark
+```
+
+---
+
+## Deployment
+
+Deployed as a single **Render Free Web Service** (`numInstances: 1`, `plan: free`, `region: singapore`) configured in [render.yaml](./render.yaml). See [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) for complete setup, rollback, monitoring, and operational procedures.
+
+---
+
+## Known Limitations
+
+- **Per-ball commentary**: Uses **425** deterministic AI-authored templates rather than calling a live LLM on every 2.5 s delivery (keeping Gemini free-tier quota available for moderation, Q&A, and innings summaries).
+- **Innings summaries**: Generated automatically in deterministic mode, with **on-demand** persistent Gemini enhancement.
+- **Redis horizontal scaling (Gold G1)**: Intentionally omitted to stay strictly within the ₹0 free-tier budget (running two 24/7 Render Free services exceeds Render's 750-hour/month workspace pool, and `>1.08M` monthly ball events exceed Upstash Free's 500k command limit).
+- **Free-tier uptime**: Render Free services sleep after ~15 minutes of inactivity and may restart periodically; cold starts pause simulation until woken.
+- **Storage monitoring**: At `2500 ms` cadence over 39 days, total Atlas M0 logical storage approaches `512 MiB` under sustained high chat/prediction activity (`~352.20 MiB` Balls only).
+
+---
 
 ## Documentation
 
-- [ARCHITECTURE.md](./ARCHITECTURE.md) — System design, data model, replay & scaling strategy, deployment feasibility
-- [docs/REQUIREMENTS.md](./docs/REQUIREMENTS.md) — Competition requirements & 5-day roadmap
-- [docs/API.md](./docs/API.md) — API contracts
-- [docs/AI_USAGE.md](./docs/AI_USAGE.md) — AI development log
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — System design, 9 Mermaid diagrams, schemas, storage, and scaling to 100k fans
+- [docs/API.md](./docs/API.md) — Complete REST & native WebSocket contracts
+- [docs/FEATURE_STATUS.md](./docs/FEATURE_STATUS.md) — Competition scoring & honest feature status matrix
+- [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) — Render & MongoDB Atlas deployment and operations guide
+- [docs/AI_USAGE.md](./docs/AI_USAGE.md) — Honest AI usage and development session log
+- [docs/REQUIREMENTS.md](./docs/REQUIREMENTS.md) — Original competition requirements and 5-day schedule
