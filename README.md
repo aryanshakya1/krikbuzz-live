@@ -32,6 +32,32 @@
 
 ---
 
+## Demo Access for Judges
+
+Try the live application directly at **[https://krikbuzz-live-6ih9.onrender.com](https://krikbuzz-live-6ih9.onrender.com)** using the dedicated evaluation account below to explore authenticated features without registering:
+
+| Field | Value |
+|---|---|
+| **Email** | `fan@example.com` |
+| **Password** | `fan12345` |
+| **Role** | `Fan` |
+
+> **Prefer your own account?** Public signup (`/signup`) is open and always assigns the `fan` role. Because the demo account is shared, its prediction history, leaderboard entry, and daily AI usage quotas are shared across evaluators — creating an independent fan account is also recommended for clean testing.
+
+### Available Authenticated Features
+
+- **Over predictions and live leaderboard** (`0–5`, `6–10`, `11+` run buckets with server-side locking).
+- **AI-moderated real-time fan chat** (rate-limited and fail-closed moderated).
+- **Grounded Ask the Match** with verified source metadata.
+- **Gemini-enhanced innings summaries** (on-demand three-highlight summaries persisted for all fans).
+- **Voice-based Q&A and answer read-aloud** (browser-native speech recognition and synthesis).
+- **Background wicket push notifications** (opt-in Web Push for Chrome/Edge).
+- **Installable PWA and offline scorecard** (cached last synchronized state with clear offline indicators).
+
+> **Security & Hosting Notes**: This demo account has restricted **fan-level** permissions only; all administrative operations remain protected. Because the app runs on **Render's free tier**, the initial request after inactivity may experience a brief cold-start delay while the service wakes up.
+
+---
+
 ## Screenshots
 
 ### Live Match Centre
