@@ -4,23 +4,23 @@
 
 ```mermaid
 flowchart LR
-  Client["React Frontend\n(MatchHeroCard, Scorecard, Analytics)"]
-  Snap["REST Snapshot\nGET /api/matches/:id/snapshot"]
-  WS["Native WebSocket\nWS /ws?matchId=demo&since=seq"]
-  Hub["WebSocketHub\n(ws, replay buffer, heartbeat, backpressure)"]
-  Emitter["Committed Event Emitter\n(onBallCommitted / onPhaseChanged)"]
-  Sim["MatchSimulator\n(Serialized ~2.5s loop)"]
-  Engine["Pure Cricket Scoring Engine\n(applyDelivery / advanceMatchPhase)"]
-  DB[("MongoDB Atlas\nTransactional Persistence")]
+  Client["React Frontend<br/>(MatchHeroCard, Scorecard, Analytics)"]
+  Snap["REST Snapshot<br/>GET /api/matches/:id/snapshot"]
+  WS["Native WebSocket<br/>WS /ws?matchId=demo&since=seq"]
+  Hub["WebSocketHub<br/>(ws, replay buffer, heartbeat, backpressure)"]
+  Emitter["Committed Event Emitter<br/>(onBallCommitted / onPhaseChanged)"]
+  Sim["MatchSimulator<br/>(Serialized ~2.5s loop)"]
+  Engine["Pure Cricket Scoring Engine<br/>(applyDelivery / advanceMatchPhase)"]
+  DB[("MongoDB Atlas<br/>Transactional Persistence")]
 
   Client --> Snap
   Client <--> WS
   WS <--> Hub
-  Hub <-- Emitter
-  Emitter <-- Sim
+  Emitter --> Hub
+  Sim --> Emitter
   Sim --> Engine
   Sim -->|"session.withTransaction()"| DB
-  Hub -->|"Cursor replay (since < seq <= H)"| DB
+  Hub -->|"Cursor replay (seq after since, up to H)"| DB
   Snap -->|"Current-cycle snapshot"| DB
 ```
 
@@ -399,9 +399,9 @@ flowchart TD
   V -- "No" --> Close["Close (1008 / 403 / 4004)"]
   V -- "Yes" --> Buf["Register client in 'replaying' mode + liveBuffer"]
   Buf --> HW["Read Match.lastSeq high-water mark H"]
-  HW --> Q["Query MongoDB Balls where seq > since AND seq <= H"]
+  HW --> Q["Query MongoDB Balls (seq after since, up to H)"]
   Q --> SendR["Send historical 'ball' events in seq order"]
-  SendR --> Drain["Drain liveBuffer where seq > lastSentSeq"]
+  SendR --> Drain["Drain liveBuffer (seq after lastSentSeq)"]
   Drain --> Sync["Send 'sync' frame & switch mode to 'live'"]
 ```
 
@@ -411,7 +411,7 @@ sequenceDiagram
   participant Client as React Client (useMatchStream)
   participant Hub as WebSocketHub
   participant DB as MongoDB Balls
-  Client--xHub: Network drop (lastSeq = 120)
+  Client --x Hub: Network drop (lastSeq = 120)
   Note over Client: Exponential backoff + Offline banner
   Client->>Hub: Reconnect /ws?matchId=demo&since=120
   Hub->>DB: Find seq > 120 ordered asc
@@ -471,7 +471,7 @@ flowchart TD
   Offline["Offline / Refresh"] --> Shell["sw.js Serves Cached App Shell"]
   Shell --> Hydrate["useMatchStream Hydrates Public Snapshot"]
   Hydrate --> UI["Amber 'CACHED · OFFLINE' Banner + Mutations Disabled"]
-  UI --> Rec["Back Online -> Snapshot + /ws?since=seq"]
+  UI --> Rec["Back Online: Snapshot + /ws?since=seq"]
 ```
 
 ### 23.9 Wicket Push Notification Pipeline
@@ -481,8 +481,8 @@ flowchart LR
   Emit --> Disp["WicketPushDispatcher (dedup + bounded queue/concurrency)"]
   Disp --> Subs["Query PushSubscription (FCM / WNS allowlist)"]
   Subs --> Send["web-push sendNotification (VAPID, TTL=60s, no redirects)"]
-  Send -- "404 / 410" --> Del["Conditional Delete ({ _id, endpoint })"]
-  Send -- "201" --> SW["Browser sw.js 'push' -> OS Notification"]
+  Send -- "404 / 410" --> Del["Conditional Delete (_id and endpoint)"]
+  Send -- "201" --> SW["Browser sw.js 'push' to OS Notification"]
 ```
 
 ---

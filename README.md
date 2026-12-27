@@ -30,7 +30,126 @@
 - **Source Code**: [https://github.com/aryanshakya1/krikbuzz-live](https://github.com/aryanshakya1/krikbuzz-live)
 - **Infrastructure Budget**: **₹0** (Render Free Web Service + MongoDB Atlas M0 + Gemini free tier)
 
-> **Screenshots**: Genuine desktop/mobile screenshots are not yet committed to the repository. Add screenshots to `docs/screenshots/` if desired prior to submission.
+---
+
+## Screenshots
+
+### Live Match Centre
+
+<p align="center">
+  <img src="./docs/screenshots/desktop-midnight.png" alt="Krikbuzz Live Match Centre in the default Stadium Midnight theme showing live chase scoreboard, ball-by-ball commentary, over prediction panel, and leaderboard" width="100%" />
+</p>
+
+### Four Stadium Themes
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="./docs/screenshots/desktop-midnight.png" alt="Stadium Midnight theme — dark slate with emerald accents" width="100%" />
+      <br /><strong>Stadium Midnight</strong> (Default Dark)
+    </td>
+    <td align="center" width="50%">
+      <img src="./docs/screenshots/desktop-ivory.png" alt="Ivory Pavilion theme — crisp daytime light mode" width="100%" />
+      <br /><strong>Ivory Pavilion</strong> (Daytime Light)
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="./docs/screenshots/desktop-arena.png" alt="Electric Arena theme — T20 floodlit indigo with sky and violet accents" width="100%" />
+      <br /><strong>Electric Arena</strong> (Floodlit T20)
+    </td>
+    <td align="center" width="50%">
+      <img src="./docs/screenshots/desktop-turf.png" alt="Royal Turf theme — deep outfield green with heritage gold accents" width="100%" />
+      <br /><strong>Royal Turf</strong> (Outfield Heritage)
+    </td>
+  </tr>
+</table>
+
+<details>
+  <summary><strong>Cricket Intelligence</strong> — Scorecard &amp; Match Analytics</summary>
+  <br />
+  <table>
+    <tr>
+      <td align="center" width="50%">
+        <img src="./docs/screenshots/scorecard.png" alt="Batting and bowling scorecard with dismissals, strike rates, extras, and economy rates" width="100%" />
+        <br /><strong>Batting &amp; Bowling Scorecard</strong>
+      </td>
+      <td align="center" width="50%">
+        <img src="./docs/screenshots/analytics.png" alt="Match analytics showing boundary run share, highest-scoring over, runs per over, and cumulative progression charts" width="100%" />
+        <br /><strong>Match Analytics</strong>
+      </td>
+    </tr>
+  </table>
+</details>
+
+<details>
+  <summary><strong>Interactive Fan Experience</strong> — Predictions, Fan Chat, Ask AI &amp; Innings Summary</summary>
+  <br />
+  <table>
+    <tr>
+      <td align="center" width="50%">
+        <img src="./docs/screenshots/predictions-leaderboard.png" alt="Over prediction panel with 0-5, 6-10, and 11+ run buckets, live leaderboard, and innings snapshot" width="100%" />
+        <br /><strong>Over Predictions &amp; Live Leaderboard</strong>
+      </td>
+      <td align="center" width="50%">
+        <img src="./docs/screenshots/fan-chat.png" alt="AI-moderated real-time fan chat with message composer and moderation notice" width="100%" />
+        <br /><strong>AI-Moderated Fan Chat</strong>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" width="50%">
+        <img src="./docs/screenshots/ask-ai.png" alt="Ask the Match panel showing Grounded Fallback answer with source tag, sequence metadata, Listen read-aloud button, and microphone voice control" width="100%" />
+        <br /><strong>Ask the Match (Grounded Fallback + Voice Controls)</strong><br />
+        <sub>Displays verified <em>Grounded Fallback</em> answering with source metadata (<code>Match</code>, <code>seq #4004</code>) and voice controls — not a runtime Gemini answer.</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="./docs/screenshots/innings-summary.png" alt="Completed innings summary showing the Gemini Grounded badge and three verified match highlights" width="100%" />
+        <br /><strong>Innings Summary (Gemini Grounded)</strong><br />
+        <sub>Demonstrates successful on-demand <em>Gemini Grounded</em> highlight enhancement persisted for all fans.</sub>
+      </td>
+    </tr>
+  </table>
+</details>
+
+<details>
+  <summary><strong>Mobile &amp; Progressive Web App</strong> — Mobile UI, Installed PWA, Offline Scorecard &amp; Push Notification</summary>
+  <br />
+  <table>
+    <tr>
+      <td align="center" width="33%">
+        <img src="./docs/screenshots/mobile-scoreboard.png" alt="Compact mobile scoreboard in Royal Turf theme showing team crests, chase progress, and recent deliveries" width="100%" />
+        <br /><strong>Mobile Scoreboard</strong>
+      </td>
+      <td align="center" width="33%">
+        <img src="./docs/screenshots/installed-pwa.png" alt="Krikbuzz Live running as an installed standalone desktop PWA window with live match streaming" width="100%" />
+        <br /><strong>Installed Standalone PWA</strong><br />
+        <sub>Demonstrates standalone app installation while online.</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="./docs/screenshots/offline-pwa.png" alt="Offline cached scorecard showing amber offline banner, last synchronized timestamp, and disabled predictions" width="100%" />
+        <br /><strong>Offline Cached Scorecard</strong><br />
+        <sub>Shows cached scorecard access, last-synced timestamp, and disabled predictions.</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" colspan="3">
+        <img src="./docs/screenshots/wicket-notification.png" alt="Native Google Chrome OS push notification alerting a wicket for T. David on krikbuzz-live-6ih9.onrender.com" width="420" />
+        <br /><strong>Native Wicket Push Notification</strong><br />
+        <sub>Genuine Chrome browser notification delivered from the deployed production app.</sub>
+      </td>
+    </tr>
+  </table>
+</details>
+
+<details>
+  <summary><strong>Additional Evidence</strong> — Automatic Deterministic Innings Summary</summary>
+  <br />
+  <p align="center">
+    <img src="./docs/screenshots/deterministic-summary.png" alt="Completed innings summary showing Deterministic Summary badge, three verified highlights, and Generate AI Summary button" width="80%" />
+    <br /><strong>Deterministic Innings Summary</strong><br />
+    <sub>Automatic three-highlight summary generated from authoritative match data without requiring runtime LLM quota, with the on-demand <em>Generate AI Summary</em> action.</sub>
+  </p>
+</details>
 
 ---
 

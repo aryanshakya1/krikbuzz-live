@@ -17,7 +17,6 @@ coverage/
 .env.production.local
 **/.env
 **/.env.local
-.env.example
 
 # Logs
 logs/
